@@ -464,7 +464,7 @@ const SCRIPT = `<script>
 (()=>{
 const post=(url,kind,on)=>fetch('/api/mark',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({url,kind,on}),credentials:'same-origin'}).then(r=>r.ok).catch(()=>false);
 const opened=(box)=>{if(box.classList.contains('is-read'))return;box.classList.add('is-read');
- navigator.sendBeacon('/api/mark',new Blob([JSON.stringify({url:box.dataset.u,kind:'read',on:true})],{type:'application/json'}));};
+ fetch('/api/mark',{method:'POST',keepalive:true,headers:{'content-type':'application/json'},body:JSON.stringify({url:box.dataset.u,kind:'read',on:true}),credentials:'same-origin'}).catch(()=>{});};
 const hide=(box,b)=>{const u=document.createElement('div');
  u.className='undo';u.innerHTML='<span>Hidden.</span><button type="button">Undo</button>';
  box.after(u);box.hidden=true;u.querySelector('button').onclick=async()=>{if(await post(box.dataset.u,'hide',false)){box.hidden=false;b.setAttribute('aria-pressed','false');u.remove();}};};

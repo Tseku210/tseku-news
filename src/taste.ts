@@ -9,7 +9,7 @@
 //     fills the paper every day doesn't win just by volume; every story the
 //     reader was shown counts as one exposure. Signals and exposures fade with a
 //     30-day half-life, so recent taste counts most. Cached in KV and rebuilt
-//     after any new mark.
+//     after any like, save or hide, and every 6 hours.
 //  2. Similarity (daily). Each story gets a Workers AI embedding; during the
 //     daily run every story in the edition is compared with the stories the
 //     reader liked or saved, and with the ones they hid. This catches related
@@ -107,8 +107,9 @@ export async function buildTaste(env: Env, now: number): Promise<Taste> {
   return { builtAt: now, signals: round(signals), src: out(src, PRIOR.src, 0), topic: out(topic, PRIOR.topic, 0), words: out(word, PRIOR.word, 1.5) };
 }
 
-// The profile, from KV when fresh. A new mark deletes it (forgetTaste), and it
-// is rebuilt at least every 6 hours so exposures from a new edition count.
+// The profile, from KV when fresh. A like, save or hide deletes it
+// (forgetTaste); it is rebuilt at least every 6 hours so reads and exposures
+// from a new edition count.
 export async function getTaste(env: Env, now: number): Promise<Taste | null> {
   try {
     const cached = await env.NEWS.get<Taste>(TASTE_KEY, "json");
@@ -122,8 +123,14 @@ export async function getTaste(env: Env, now: number): Promise<Taste | null> {
   }
 }
 
+// Best effort: KV allows one write a second per key, and the profile is
+// rebuilt within 6 hours anyway, so a failed delete must not fail the mark.
 export async function forgetTaste(env: Env): Promise<void> {
-  await env.NEWS.delete(TASTE_KEY);
+  try {
+    await env.NEWS.delete(TASTE_KEY);
+  } catch (e) {
+    console.error("forget taste failed", e);
+  }
 }
 
 export interface Personal {

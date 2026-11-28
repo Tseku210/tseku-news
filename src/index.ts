@@ -423,7 +423,8 @@ async function post(req: Request, env: Env, path: string, signedIn: boolean): Pr
     if (typeof url !== "string" || url.length > 2048 || !KINDS.has(kind as MarkKind) || typeof on !== "boolean")
       return new Response("Bad request", { status: 400 });
     const ok = await setMark(env, url, kind as MarkKind, on, Date.now());
-    if (ok) await forgetTaste(env); // rebuilt on the next page view
+    // A read is a weak signal; it reaches the profile at the next 6-hourly rebuild.
+    if (ok && kind !== "read") await forgetTaste(env);
     return new Response(null, { status: ok ? 204 : 404 });
   }
 
