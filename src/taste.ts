@@ -219,7 +219,15 @@ export async function addVectors(env: Env, ed: Edition, now: number): Promise<vo
   await env.DB.prepare("DELETE FROM vectors WHERE url NOT IN (SELECT url FROM stories)").run();
 }
 
-const toVec = (b: ArrayBuffer) => new Float32Array(b);
+// D1 returns a BLOB as an array of byte values, not an ArrayBuffer. Accept
+// both, and copy so the floats start on a 4-byte boundary.
+export function toVec(raw: ArrayBuffer | ArrayBufferView | ArrayLike<number>): Float32Array {
+  const bytes =
+    raw instanceof ArrayBuffer ? new Uint8Array(raw)
+    : ArrayBuffer.isView(raw) ? new Uint8Array(raw.buffer, raw.byteOffset, raw.byteLength)
+    : Uint8Array.from(raw);
+  return new Float32Array(bytes.slice().buffer);
+}
 function cos(a: Float32Array, b: Float32Array): number {
   let d = 0, x = 0, y = 0;
   for (let i = 0; i < a.length; i++) {
@@ -257,7 +265,7 @@ export async function computeFit(env: Env, ed: Edition, now: number): Promise<nu
     const part = urls.slice(i, i + 90);
     const { results } = await env.DB.prepare(`SELECT url, vec FROM vectors WHERE url IN (${part.map((_, j) => `?${j + 1}`).join(",")})`)
       .bind(...part)
-      .all<{ url: string; vec: ArrayBuffer }>();
+      .all<{ url: string; vec: number[] }>();
     for (const r of results) vecs.set(r.url, toVec(r.vec));
   }
 
@@ -276,7 +284,7 @@ export async function computeFit(env: Env, ed: Edition, now: number): Promise<nu
   const { results: marked } = await env.DB.prepare(
     `SELECT v.url, v.vec, m.liked_at, m.saved_at, m.hidden_at FROM marks m JOIN vectors v ON v.url = m.url
      WHERE m.liked_at IS NOT NULL OR m.saved_at IS NOT NULL OR m.hidden_at IS NOT NULL`,
-  ).all<{ url: string; vec: ArrayBuffer; liked_at: number | null; saved_at: number | null; hidden_at: number | null }>();
+  ).all<{ url: string; vec: number[]; liked_at: number | null; saved_at: number | null; hidden_at: number | null }>();
   const likes: { url: string; v: Float32Array; w: number }[] = [];
   const hides: { url: string; v: Float32Array; w: number }[] = [];
   for (const r of marked) {
