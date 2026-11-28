@@ -13,6 +13,7 @@ export interface View {
   personal?: Personalize; // the reader's own ranking (taste.ts); never set for visitors
   cover?: Record<string, string[]>; // same story at other sources, from the daily run (taste.ts)
   all?: boolean; // ?all: show the stories left out as filler too
+  attention?: { name: string; note: string }[]; // sources to look at (health.ts); signed-in, latest edition only
 }
 const PUBLIC: View = { signedIn: false };
 
@@ -776,8 +777,14 @@ export function renderEdition(ed: Edition, dates: string[], isLatest: boolean, v
           : `That's today's paper. ${dropped} weaker ${dropped === 1 ? "story was" : "stories were"} left out. <a href="${here}?all" style="text-decoration:underline">Show all</a>`
       }</p>`
     : "";
-  const body = `${front}${sections || (top.length ? "" : `<p class="empty" style="margin-top:24px">Nothing new today.</p>`)}<div class="end" aria-hidden="true">— 30 —</div>${filler}${pager}
-<footer style="border:0;margin-top:20px;padding-top:0"><details><summary>${okSources}/${SOURCES.length} sources worked today</summary><ul class="src">${srcList}</ul></details></footer>`;
+  const needs = view.attention ?? [];
+  const notice = needs.length
+    ? `<aside class="empty" role="status" style="margin:0 0 20px;text-align:left"><b>${needs.length} ${needs.length === 1 ? "source needs" : "sources need"} a look:</b><ul class="src">${needs
+        .map((n) => `<li><span class="err">●</span> ${esc(n.name)}: ${esc(n.note)}</li>`)
+        .join("")}</ul></aside>`
+    : "";
+  const body = `${notice}${front}${sections || (top.length ? "" : `<p class="empty" style="margin-top:24px">Nothing new today.</p>`)}<div class="end" aria-hidden="true">— 30 —</div>${filler}${pager}
+<footer style="border:0;margin-top:20px;padding-top:0"><details${needs.length ? " open" : ""}><summary>${okSources}/${SOURCES.length} sources worked today</summary><ul class="src">${srcList}</ul></details></footer>`;
   return page(`news.tseku.dev · ${ed.date}`, body, { sections: sectionLinks, view, here: isLatest ? "/" : "", folio, ears, big: true });
 }
 

@@ -8,7 +8,8 @@ import { isSignedIn, sameOrigin, signIn, signOutCookie } from "./auth";
 import { computeTrends } from "./trends";
 import { addVectors, computeFit, forgetTaste, getCover, getFit, getTaste, personalize, tasteSummary } from "./taste";
 import { addBriefs, cachedBriefs } from "./summarize";
-import { bskyFeedUrl, fetchXTimeline, mergePosts, parseBsky, parseXTimeline } from "./social";
+import { bskyFeedUrl, fetchXTimeline, mergePosts, parseBsky, parseXTimeline, requireRecentX } from "./social";
+import { attention, nextHealth, type Health } from "./health";
 
 export interface Env {
   NEWS: KVNamespace;
@@ -59,7 +60,8 @@ async function collectSource(src: Source, seen: Set<string>, now: number, env: E
       // The feed lists one entry per daily issue. Open the newest issue we haven't used.
       const issues = parseFeed(await get(src.url, "application/rss+xml, application/xml"), src.id, 5);
       const issue = issues[0];
-      if (!issue || seen.has(issue.url)) return [];
+      if (!issue) throw new Error("feed lists no issues");
+      if (seen.has(issue.url)) return [];
       if (issue.date && now - Date.parse(issue.date) > MAX_AGE_DAYS * DAY * 1000) return [];
       const stories = parseTldrIssue(await get(issue.url, "text/html"), src.id, issue.date);
       // Mark the issue itself as used, and fall back to linking the issue when the page
@@ -84,7 +86,7 @@ async function collectSource(src: Source, seen: Set<string>, now: number, env: E
     case "social": {
       // X and Bluesky side by side; the account only fails when every place it is read from fails.
       const tries: Promise<Item[]>[] = [];
-      if (src.x) tries.push(fetchXTimeline(src.x, env.X_COOKIE).then((h) => parseXTimeline(h, src.x!, src.id)));
+      if (src.x) tries.push(fetchXTimeline(src.x, env.X_COOKIE).then((h) => requireRecentX(parseXTimeline(h, src.x!, src.id), now)));
       if (src.bsky) tries.push(get(bskyFeedUrl(src.bsky), "application/json").then((j) => parseBsky(j, src.id)));
       const got = await Promise.allSettled(tries);
       const ok = got.flatMap((g) => (g.status === "fulfilled" ? [g.value] : []));
@@ -93,6 +95,9 @@ async function collectSource(src: Source, seen: Set<string>, now: number, env: E
       break;
     }
   }
+  // A page or feed that reads fine but yields nothing has almost always changed
+  // its layout; report it rather than count it as a quiet day.
+  if (!items.length && src.kind !== "social" && src.kind !== "tldr") throw new Error("read the page but found no stories: layout changed?");
   // Posts are a day's news only while they are fresh; articles get a few days.
   const cutoff = now - (src.kind === "social" ? SOCIAL_AGE_DAYS : MAX_AGE_DAYS) * DAY * 1000;
   const fresh = items.filter((i) => !seen.has(i.url) && (!i.date || Date.parse(i.date) >= cutoff));
@@ -228,6 +233,13 @@ export async function runDaily(env: Env, date: string, now: number): Promise<Edi
   } catch (e) {
     console.error("pruning failed", e);
   }
+  // Each source's track record, for the "needs attention" notice.
+  try {
+    const health = nextHealth(await readJson<Health>(env, "health", {}), edition.report, date);
+    await env.NEWS.put("health", JSON.stringify(health));
+  } catch (e) {
+    console.error("health update failed", e);
+  }
   return edition;
 }
 
@@ -346,6 +358,7 @@ export default {
         await ensureIndexed(env, ed);
         const [marks, taste, fit] = await Promise.all([marksFor(env, ed.date), getTaste(env, Date.now()), getFit(env, ed.date)]);
         view.marks = marks;
+        if (day[1] === latest) view.attention = attention(await readJson<Health>(env, "health", {}), ed.date, SOURCES);
         // Only signed-in pages are personalised (and they are never cached), so visitors keep the default order.
         if (taste) view.personal = (it, topic) => personalize(it, topic, taste, fit[it.url]);
       }

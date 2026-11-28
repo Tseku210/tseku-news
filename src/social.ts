@@ -226,6 +226,14 @@ export function parseXTimeline(html: string, handle: string, source: string): It
   return out;
 }
 
+// Signed out (no X_COOKIE, or an expired one) X serves posts about a year old,
+// which the age filter would drop without a word. Make that an error instead.
+export function requireRecentX(items: Item[], now: number): Item[] {
+  const newest = Math.max(0, ...items.map((i) => (i.date ? Date.parse(i.date) : 0)));
+  if (items.length && now - newest > 30 * 86_400_000) throw new Error("X shows only posts older than 30 days: X_COOKIE missing or expired?");
+  return items;
+}
+
 // ---- Merge ----
 
 // The same post is often on both networks. Keep one copy: the first one seen.
