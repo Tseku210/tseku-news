@@ -29,7 +29,7 @@ migrations_dir = "migrations"
 [ai]
 binding = "AI"
 
-# Secret (not in this file): ADMIN_TOKEN, the sign-in passphrase.
+# Secrets (not in this file): ADMIN_TOKEN, the sign-in passphrase; X_COOKIE, an x.com session cookie (see src/social.ts).
 
 [observability]
 enabled = true
