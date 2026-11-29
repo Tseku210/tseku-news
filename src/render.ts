@@ -21,6 +21,9 @@ const PUBLIC: View = { signedIn: false };
 // The nameplate printed at the top of every page.
 const MASTHEAD = "The Tseku Daily";
 
+// The site's own address, whatever host a request came in on: for canonical links and the sitemap.
+const SITE = "https://news.tseku.dev";
+
 const esc = (s: string) =>
   s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
@@ -545,7 +548,15 @@ document.addEventListener('auxclick',(e)=>{const box=e.target.closest('[data-u]'
 })();
 </script>`;
 
+// A page offered to search engines: its one address, and what results and link previews say about it.
+interface Listing {
+  path: string;
+  title: string;
+  description: string;
+}
+
 interface PageOpts {
+  listing?: Listing; // a page without one asks not to be indexed
   head?: string;
   sections?: string; // section links under the masthead; defaults to every topic on the front page
   view?: View;
@@ -557,18 +568,27 @@ interface PageOpts {
 
 const defaultSections = () => TOPICS.map((t) => `<a href="/#${t.id}">${esc(t.label)}</a>`).join("");
 
+// The canonical link and link preview, or a request not to be indexed.
+function listingTags(l: Listing | undefined): string {
+  if (!l) return `<meta name="robots" content="noindex">`;
+  const og = (key: string, value: string) => `<meta property="og:${key}" content="${esc(value)}">`;
+  return `<link rel="canonical" href="${esc(SITE + l.path)}">${og("type", "website")}${og("site_name", MASTHEAD)}${og("title", l.title)}${og("description", l.description)}${og("url", SITE + l.path)}`;
+}
+
 function page(title: string, body: string, o: PageOpts = {}): string {
   const view = o.view ?? PUBLIC;
+  // Search engines never sign in, and a signed-in edition is in the reader's own order, so it isn't described.
+  const listing = view.signedIn ? undefined : o.listing;
   const today = new Date(Date.now() + 8 * 3600_000).toISOString().slice(0, 10);
   const folio = o.folio ?? ["news.tseku.dev", esc(longDate(today)), "Ulaanbaatar edition"];
   const ears = o.big && o.ears ? o.ears.map((e, i) => `<div class="ear ${i ? "r" : "l"}">${e}</div>`) : ["", ""];
   return `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${esc(title)}</title>
-<meta name="description" content="A daily brief of technology, AI, software development, startups and Mongolian startup news.">
+<title>${esc(listing?.title ?? title)}</title>
+<meta name="description" content="${esc(listing?.description ?? "A daily brief of technology, AI, software development, startups and Mongolian startup news.")}">
 <meta name="color-scheme" content="light">
 <link rel="alternate" type="application/rss+xml" title="news.tseku.dev" href="/feed.xml">
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+${view.signedIn && o.listing ? "" : listingTags(listing)}<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,900;1,600&family=UnifrakturMaguntia&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;0,8..60,700;1,8..60,400&display=swap" rel="stylesheet">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='2' fill='%23121212'/%3E%3Ctext x='8' y='12.5' font-family='Georgia,serif' font-weight='700' font-size='12' text-anchor='middle' fill='%23fbfaf6'%3ET%3C/text%3E%3C/svg%3E">
 ${HEAD_SCRIPT}${o.head ?? ""}<style>${CSS}</style></head><body>
@@ -925,7 +945,13 @@ export function renderEdition(ed: Edition, dates: string[], isLatest: boolean, v
     : "";
   const body = `${notice}${front}${sections || (top.length ? "" : `<p class="empty" style="margin-top:24px">Nothing new today.</p>`)}<div class="end" aria-hidden="true">— 30 —</div>${filler}${pager}
 <footer style="border:0;margin-top:20px;padding-top:0"><details${needs.length ? " open" : ""}><summary>${okSources}/${SOURCES.length} sources worked today</summary><ul class="src">${srcList}</ul></details></footer>`;
-  return page(`news.tseku.dev · ${ed.date}`, body, { sections: sectionLinks, view, here: isLatest ? "/" : "", folio, ears, big: true });
+  const day = longDate(ed.date);
+  const listing: Listing = {
+    path: here,
+    title: `${MASTHEAD} · ${day}`,
+    description: clip(top.slice(0, 3).map((i) => i.title).join(" · ") || `The technology, AI and startup news of ${day}.`, 200),
+  };
+  return page(`news.tseku.dev · ${ed.date}`, body, { listing, sections: sectionLinks, view, here: isLatest ? "/" : "", folio, ears, big: true });
 }
 
 // The newest post, set as a pull quote at the end of the front page.
@@ -1028,7 +1054,14 @@ export function renderArchive(dates: string[], view: View = PUBLIC): string {
   const list = dates.length
     ? `<ol>${dates.map((d) => `<li><a href="/d/${d}">${esc(longDate(d))}</a> <span style="color:var(--dim)">${d}</span></li>`).join("")}</ol>`
     : `<p class="empty">No editions yet.</p>`;
-  return page("news.tseku.dev · archive", `<div class="intro"><h1>Archive</h1><p>Every edition since the first one.</p></div><div class="simple">${list}</div>`, { view });
+  return page("news.tseku.dev · archive", `<div class="intro"><h1>Archive</h1><p>Every edition since the first one.</p></div><div class="simple">${list}</div>`, {
+    view,
+    listing: {
+      path: "/archive",
+      title: `Archive · ${MASTHEAD}`,
+      description: `Every edition of ${MASTHEAD}, a daily brief of technology, AI, startup and Mongolian startup news.`,
+    },
+  });
 }
 
 export function renderBuilding(): string {
@@ -1043,6 +1076,25 @@ export function renderBuilding(): string {
 export function renderNotFound(): string {
   return page("news.tseku.dev · not found", `<div class="intro"><h1>Not found</h1><p>No edition here. <a href="/" style="text-decoration:underline">Go to today's paper.</a></p></div>`);
 }
+
+// Today's edition is listed at / only, the address its pages name as canonical. An archived
+// edition doesn't change after its day, so its date is when it was last modified.
+export function renderSitemap(dates: string[], latest: string | null, latestEdition: Edition | null): string {
+  const url = (path: string, lastmod?: string) =>
+    `<url><loc>${esc(SITE + path)}</loc>${lastmod ? `<lastmod>${esc(lastmod)}</lastmod>` : ""}</url>`;
+  const urls = [
+    url("/", latestEdition?.generatedAt),
+    url("/archive"),
+    url("/trends"),
+    ...dates.filter((d) => d !== latest).map((d) => url(`/d/${d}`, d)),
+  ];
+  return `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.join("")}</urlset>`;
+}
+
+export function renderRobots(): string {
+  return `User-agent: *\nAllow: /\n\nSitemap: ${SITE}/sitemap.xml\n`;
+}
+
 export function renderFeed(ed: Edition | null, origin: string): string {
   const items = (ed?.items ?? [])
     .map((it) => {
@@ -1122,7 +1174,14 @@ export function renderTrends(tr: Trends, reads: { topic: string; n: number }[] |
 <div class="tr-top${leadBox ? "" : " solo"}">${leadBox}<div class="tr-names"><h2>Names in the news</h2>${quotes}</div></div></section>
 <section><h2 class="sec-h">Stories by section<small>Per day, last 14 days</small></h2><div class="tr-charts">${charts}</div></section>
 ${mine}`;
-  return page("news.tseku.dev · trends", body, { view, here: "/trends" });
+  const listing: Listing = {
+    path: "/trends",
+    title: `Trends · ${MASTHEAD}`,
+    description: tr.names.length
+      ? clip(`Names in the news this week: ${tr.names.map((n) => n.name).join(", ")}`, 200)
+      : "Names in the news this week, and stories per section over the last 14 days.",
+  };
+  return page("news.tseku.dev · trends", body, { listing, view, here: "/trends" });
 }
 
 export interface TasteView {
