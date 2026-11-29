@@ -1,4 +1,4 @@
-import { SOURCES, type Topic } from "./sources";
+import { KNOWN, type Topic } from "./sources";
 import type { Item } from "./parse";
 import { words } from "./trends";
 
@@ -7,7 +7,7 @@ import { words } from "./trends";
 // lead story first, HN is sorted by points), HN points, how many sources carried
 // the same link, freshness, and whether there is a picture to show.
 
-const srcById = new Map(SOURCES.map((s) => [s.id, s]));
+const srcById = new Map(KNOWN.map((s) => [s.id, s]));
 
 export interface Ranked extends Item {
   score: number;

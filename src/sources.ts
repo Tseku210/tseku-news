@@ -4,7 +4,6 @@
 //   tldr      TLDR newsletter feed; the newest issue page is opened and split into stories
 //   hn        Hacker News front page via the Algolia API (JSON)
 //   launchpad launchpad.mn home page (weekly Mongolian product launches; it has no feed)
-//   ikon      ikon.mn technology section page (Mongolian tech news)
 //   unread    unread.today home page (Mongolian long-form media; it has no feed)
 //   github    github.com/trending page (no feed or API): today's fastest-rising repositories,
 //             shown in their own section (no page visit, no AI summary: the description is enough)
@@ -15,11 +14,12 @@ export type Topic = "ai" | "dev" | "startups" | "tech" | "mongolia" | "blogs" | 
 export interface Source {
   id: string;
   name: string;
-  kind: "rss" | "tldr" | "hn" | "launchpad" | "ikon" | "unread" | "github" | "social";
+  kind: "rss" | "tldr" | "hn" | "launchpad" | "unread" | "github" | "social";
   url: string;
   topic: Topic;
   max: number; // most items taken from this source per day
   weight: number; // how much a story from here counts when picking top stories (1 = normal)
+  categories?: string[]; // keep only articles whose page files them under these and nothing else
   x?: string; // social: X handle
   bsky?: string; // social: Bluesky handle, only when it is the person's own domain
 }
@@ -59,7 +59,9 @@ export const SOURCES: Source[] = [
 
   // Mongolia
   { id: "launchpad", name: "Launchpad.mn", kind: "launchpad", url: "https://launchpad.mn/", topic: "mongolia", max: 10, weight: 1.2 },
-  { id: "ikon-tech", name: "iKon.mn Технологи", kind: "ikon", url: "https://ikon.mn/l/7", topic: "mongolia", max: 8, weight: 1.0 },
+  // Lemon Press covers everything and files its ads as "surtalchilgaa". Its other categories
+  // include politics, world, interview and news (press releases).
+  { id: "lemonpress", name: "Lemon Press", kind: "rss", url: "https://lemonpress.mn/rss.xml", topic: "mongolia", max: 6, weight: 1.2, categories: ["technology", "business", "market", "economy"] },
   { id: "unread", name: "Unread", kind: "unread", url: "https://unread.today/", topic: "mongolia", max: 6, weight: 1.2 },
 
   // Blogs: personal writers Tseku reads. articles.xml is articles only; feed.xml also has tweets and book notes.
@@ -99,3 +101,11 @@ export const SOURCES: Source[] = [
   { id: "x-vercel", name: "Vercel", kind: "social", url: "https://x.com/vercel", topic: "posts", max: 3, weight: 1, x: "vercel", bsky: "vercel.com" },
   { id: "x-cloudflare", name: "Cloudflare", kind: "social", url: "https://x.com/Cloudflare", topic: "posts", max: 3, weight: 1, x: "Cloudflare" },
 ];
+
+// Sources no longer read. Their stories are still in old editions and in the
+// saved list, which look up a story's name, section and weight by source id.
+const RETIRED: Pick<Source, "id" | "name" | "topic" | "weight">[] = [
+  { id: "ikon-tech", name: "iKon.mn Технологи", topic: "mongolia", weight: 1.0 },
+];
+
+export const KNOWN = [...SOURCES, ...RETIRED];

@@ -1,4 +1,4 @@
-import { SOURCES, TOPICS } from "./sources";
+import { KNOWN, SOURCES, TOPICS } from "./sources";
 import { columns, ems, lines, rows, GUTTER, PAGE_W } from "./columns";
 import type { Item } from "./parse";
 import type { Edition } from "./index";
@@ -24,7 +24,7 @@ const MASTHEAD = "The Tseku Daily";
 const esc = (s: string) =>
   s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
-const srcById = new Map(SOURCES.map((s) => [s.id, s]));
+const srcById = new Map(KNOWN.map((s) => [s.id, s]));
 const topicLabel = new Map(TOPICS.map((t) => [t.id as string, t.label]));
 const shortLabel = (id: string) => (id === "dev" ? "Dev" : topicLabel.get(id) ?? "");
 

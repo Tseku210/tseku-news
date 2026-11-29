@@ -18,7 +18,7 @@
 
 import type { Env, Edition } from "./index";
 import type { Item } from "./parse";
-import { SOURCES } from "./sources";
+import { KNOWN, SOURCES } from "./sources";
 import { words } from "./trends";
 
 const DAY_MS = 86_400_000;
@@ -32,7 +32,7 @@ const PRIOR = { src: 2, topic: 2, word: 1.5 };
 const TASTE_KEY = "taste:v1";
 const EMBED_MODEL = "@cf/baai/bge-m3"; // multilingual, so Mongolian headlines work too
 
-const srcName = new Map(SOURCES.map((s) => [s.id, s.name]));
+const srcName = new Map(KNOWN.map((s) => [s.id, s.name]));
 const decay = (ageMs: number) => Math.pow(0.5, Math.max(0, ageMs) / (HALF_LIFE_DAYS * DAY_MS));
 
 export interface Taste {

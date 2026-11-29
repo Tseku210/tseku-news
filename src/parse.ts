@@ -159,6 +159,13 @@ export function pageText(html: string, max = 2500): string {
   return [desc, ...paras].filter(Boolean).join("\n").slice(0, max);
 }
 
+// The categories an article page files itself under, e.g. ["economy"]: the keys in
+// the "categories" list of its script data, where the JSON is usually escaped.
+export function pageCategories(html: string): string[] {
+  const list = /\\?"categories\\?":\[([^\]]*)\]/.exec(html)?.[1] ?? "";
+  return [...list.matchAll(/"key\\?":\\?"([\w-]+)/g)].map((m) => m[1]);
+}
+
 // RSS 2.0 and Atom. Only the first `limit` entries are looked at.
 export function parseFeed(xml: string, sourceId: string, limit = 20): Item[] {
   const items: Item[] = [];
@@ -251,14 +258,12 @@ export function parseHn(json: string, sourceId: string, minPoints = 100): Item[]
 }
 
 // Links on a page that match a path pattern, grouped by URL. Used for sites
-// without a feed (launchpad.mn product pages, ikon.mn articles).
+// without a feed (launchpad.mn product pages).
 export function parseLinks(
   html: string,
   base: string,
   sourceId: string,
   pathRe: RegExp,
-  pick: "first" | "longest" = "first",
-  minTitle = 2,
 ): Item[] {
   const byUrl = new Map<string, string[]>();
   const images = new Map<string, string>();
@@ -288,10 +293,9 @@ export function parseLinks(
   for (const url of order) {
     const parts = [...new Set(byUrl.get(url)!)];
     if (!parts.length) continue;
-    // The longest piece is usually the headline; for product cards the first
-    // piece is the name and the rest is its tagline.
-    const title = pick === "first" ? parts[0] : [...parts].sort((a, b) => b.length - a.length)[0];
-    if (title.length < minTitle) continue;
+    // On product cards the first piece is the name and the rest is its tagline.
+    const title = parts[0];
+    if (title.length < 2) continue;
     const rest = parts.filter((p) => p !== title).join(" · ");
     out.push({ title: clean(title, 200), url, summary: clean(rest, 200) || undefined, source: sourceId, image: images.get(url) });
   }
