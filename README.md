@@ -15,4 +15,4 @@ npx wrangler secret put ADMIN_TOKEN        # sign-in passphrase
 npx wrangler secret put X_COOKIE           # x.com session cookie for posts, see src/social.ts
 ```
 
-Pages: `/`, `/d/YYYY-MM-DD`, `/archive`, `/search`, `/trends`, `/saved`, `/login`, `/feed.xml`, `/api/latest.json`.
+Pages: `/`, `/d/YYYY-MM-DD`, `/archive`, `/search`, `/trends`, `/saved`, `/login`, `/feed.xml`, `/sitemap.xml`, `/robots.txt`, `/api/latest.json`.

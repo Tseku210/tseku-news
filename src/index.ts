@@ -1,7 +1,7 @@
 import { SOURCES, type Source } from "./sources";
 import { metaImage, pageCategories, pageText, parseFeed, parseHn, parseLinks, parseGithubTrending, parseTldrIssue, parseUnread, type Item } from "./parse";
 import {
-  renderArchive, renderBuilding, renderEdition, renderFeed, renderLogin, renderNotFound, renderSaved, renderSearch, renderTrends, type View,
+  renderArchive, renderBuilding, renderEdition, renderFeed, renderLogin, renderNotFound, renderRobots, renderSaved, renderSearch, renderSitemap, renderTrends, type View,
 } from "./render";
 import { backfill, ensureIndexed, listMarked, marksFor, marksForUrls, pruneOld, readsByTopic, search, setMark, signalStats, type MarkKind } from "./db";
 import { isSignedIn, sameOrigin, signIn, signOutCookie } from "./auth";
@@ -341,9 +341,19 @@ export default {
     if (path === "/login") return html(renderLogin(url.searchParams.has("error"), !!env.ADMIN_TOKEN), 0);
     if (path === "/logout") return new Response(null, { status: 303, headers: { location: "/", "set-cookie": signOutCookie } });
 
-    if (path === "/robots.txt") return new Response("User-agent: *\nAllow: /\n", { headers: { "content-type": "text/plain" } });
+    if (path === "/robots.txt") return new Response(renderRobots(), { headers: { "content-type": "text/plain" } });
 
     const latest = await env.NEWS.get("latest");
+
+    if (path === "/sitemap.xml") {
+      const [dates, ed] = await Promise.all([
+        readJson<string[]>(env, "dates", []),
+        latest ? readJson<Edition | null>(env, `edition:${latest}`, null) : null,
+      ]);
+      return new Response(renderSitemap(dates, latest, ed), {
+        headers: { "content-type": "application/xml; charset=utf-8", "cache-control": "public, max-age=900" },
+      });
+    }
 
     if (!latest) {
       // First visit after deploy: build the first edition in the background.
@@ -360,7 +370,8 @@ export default {
     const day = path === "/" ? [path, latest] : /^\/d\/(\d{4}-\d{2}-\d{2})$/.exec(path);
     if (day) {
       const ed = await readJson<Edition | null>(env, `edition:${day[1]}`, null);
-      if (!ed) return html(renderNotFound(), 60, undefined, path === "/" ? 200 : 404);
+      // Today's paper is always meant to be there, so without it / is failing for now (503), not gone.
+      if (!ed) return html(renderNotFound(), 60, undefined, path === "/" ? 503 : 404);
       const dates = await readJson<string[]>(env, "dates", []);
       const view: View = { signedIn, cover: await getCover(env, ed.date), all: url.searchParams.has("all") };
       if (signedIn) {
