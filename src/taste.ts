@@ -9,7 +9,7 @@
 //     fills the paper every day doesn't win just by volume; every story the
 //     reader was shown counts as one exposure. Signals and exposures fade with a
 //     30-day half-life, so recent taste counts most. Cached in KV and rebuilt
-//     after any new mark.
+//     after any like, save or hide, and every 6 hours.
 //  2. Similarity (daily). Each story gets a Workers AI embedding; during the
 //     daily run every story in the edition is compared with the stories the
 //     reader liked or saved, and with the ones they hid. This catches related
@@ -107,8 +107,9 @@ export async function buildTaste(env: Env, now: number): Promise<Taste> {
   return { builtAt: now, signals: round(signals), src: out(src, PRIOR.src, 0), topic: out(topic, PRIOR.topic, 0), words: out(word, PRIOR.word, 1.5) };
 }
 
-// The profile, from KV when fresh. A new mark deletes it (forgetTaste), and it
-// is rebuilt at least every 6 hours so exposures from a new edition count.
+// The profile, from KV when fresh. A like, save or hide deletes it
+// (forgetTaste); it is rebuilt at least every 6 hours so reads and exposures
+// from a new edition count.
 export async function getTaste(env: Env, now: number): Promise<Taste | null> {
   try {
     const cached = await env.NEWS.get<Taste>(TASTE_KEY, "json");
@@ -122,8 +123,14 @@ export async function getTaste(env: Env, now: number): Promise<Taste | null> {
   }
 }
 
+// Best effort: KV allows one write a second per key, and the profile is
+// rebuilt within 6 hours anyway, so a failed delete must not fail the mark.
 export async function forgetTaste(env: Env): Promise<void> {
-  await env.NEWS.delete(TASTE_KEY);
+  try {
+    await env.NEWS.delete(TASTE_KEY);
+  } catch (e) {
+    console.error("forget taste failed", e);
+  }
 }
 
 export interface Personal {
@@ -219,7 +226,15 @@ export async function addVectors(env: Env, ed: Edition, now: number): Promise<vo
   await env.DB.prepare("DELETE FROM vectors WHERE url NOT IN (SELECT url FROM stories)").run();
 }
 
-const toVec = (b: ArrayBuffer) => new Float32Array(b);
+// D1 returns a BLOB as an array of byte values, not an ArrayBuffer. Accept
+// both, and copy so the floats start on a 4-byte boundary.
+export function toVec(raw: ArrayBuffer | ArrayBufferView | ArrayLike<number>): Float32Array {
+  const bytes =
+    raw instanceof ArrayBuffer ? new Uint8Array(raw)
+    : ArrayBuffer.isView(raw) ? new Uint8Array(raw.buffer, raw.byteOffset, raw.byteLength)
+    : Uint8Array.from(raw);
+  return new Float32Array(bytes.slice().buffer);
+}
 function cos(a: Float32Array, b: Float32Array): number {
   let d = 0, x = 0, y = 0;
   for (let i = 0; i < a.length; i++) {
@@ -257,7 +272,7 @@ export async function computeFit(env: Env, ed: Edition, now: number): Promise<nu
     const part = urls.slice(i, i + 90);
     const { results } = await env.DB.prepare(`SELECT url, vec FROM vectors WHERE url IN (${part.map((_, j) => `?${j + 1}`).join(",")})`)
       .bind(...part)
-      .all<{ url: string; vec: ArrayBuffer }>();
+      .all<{ url: string; vec: number[] }>();
     for (const r of results) vecs.set(r.url, toVec(r.vec));
   }
 
@@ -276,7 +291,7 @@ export async function computeFit(env: Env, ed: Edition, now: number): Promise<nu
   const { results: marked } = await env.DB.prepare(
     `SELECT v.url, v.vec, m.liked_at, m.saved_at, m.hidden_at FROM marks m JOIN vectors v ON v.url = m.url
      WHERE m.liked_at IS NOT NULL OR m.saved_at IS NOT NULL OR m.hidden_at IS NOT NULL`,
-  ).all<{ url: string; vec: ArrayBuffer; liked_at: number | null; saved_at: number | null; hidden_at: number | null }>();
+  ).all<{ url: string; vec: number[]; liked_at: number | null; saved_at: number | null; hidden_at: number | null }>();
   const likes: { url: string; v: Float32Array; w: number }[] = [];
   const hides: { url: string; v: Float32Array; w: number }[] = [];
   for (const r of marked) {
