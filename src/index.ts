@@ -1,5 +1,5 @@
 import { SOURCES, type Source } from "./sources";
-import { metaImage, pageText, parseFeed, parseHn, parseLinks, parseGithubTrending, parseTldrIssue, parseUnread, type Item } from "./parse";
+import { metaImage, pageCategories, pageText, parseFeed, parseHn, parseLinks, parseGithubTrending, parseTldrIssue, parseUnread, type Item } from "./parse";
 import {
   renderArchive, renderBuilding, renderEdition, renderFeed, renderLogin, renderNotFound, renderSaved, renderSearch, renderTrends, type View,
 } from "./render";
@@ -47,7 +47,7 @@ async function get(url: string, accept: string): Promise<string> {
   return text.length > 1_500_000 ? text.slice(0, 1_500_000) : text;
 }
 
-async function collectSource(src: Source, seen: Set<string>, now: number, env: Env): Promise<Item[]> {
+export async function collectSource(src: Source, seen: Set<string>, now: number, env: Env): Promise<Item[]> {
   let items: Item[] = [];
   switch (src.kind) {
     case "rss":
@@ -71,11 +71,8 @@ async function collectSource(src: Source, seen: Set<string>, now: number, env: E
       break;
     }
     case "launchpad":
-      items = parseLinks(await get(src.url, "text/html"), src.url, src.id, /^\/products\/[a-z0-9-]+$/i, "first");
+      items = parseLinks(await get(src.url, "text/html"), src.url, src.id, /^\/products\/[a-z0-9-]+$/i);
       items.forEach((i) => (i.meta = "launch"));
-      break;
-    case "ikon":
-      items = parseLinks(await get(src.url, "text/html"), src.url, src.id, /^\/n\/[a-z0-9]+$/i, "longest", 20);
       break;
     case "unread":
       items = parseUnread(await get(src.url, "text/html"), src.id, 40);
@@ -100,9 +97,22 @@ async function collectSource(src: Source, seen: Set<string>, now: number, env: E
   if (!items.length && src.kind !== "social" && src.kind !== "tldr") throw new Error("read the page but found no stories: layout changed?");
   // Posts are a day's news only while they are fresh; articles get a few days.
   const cutoff = now - (src.kind === "social" ? SOCIAL_AGE_DAYS : MAX_AGE_DAYS) * DAY * 1000;
-  const fresh = items.filter((i) => !seen.has(i.url) && (!i.date || Date.parse(i.date) >= cutoff));
+  let fresh = items.filter((i) => !seen.has(i.url) && (!i.date || Date.parse(i.date) >= cutoff));
+  if (src.categories) fresh = await inCategories(fresh, src.categories);
   const marker = fresh.filter((i) => i.title === "__issue__");
   return fresh.filter((i) => i.title !== "__issue__").slice(0, src.max).concat(marker);
+}
+
+// Open each article and keep those filed under `keep` and nothing else. One that
+// can't be read is left out, and tried again tomorrow, so an ad never slips in.
+async function inCategories(items: Item[], keep: string[]): Promise<Item[]> {
+  const pages = await Promise.allSettled(items.map((i) => get(i.url, "text/html")));
+  const filed = pages.map((p) => (p.status === "fulfilled" ? pageCategories(p.value) : []));
+  if (items.length && !filed.some((c) => c.length)) {
+    const failed = pages.find((p) => p.status === "rejected");
+    throw failed ? failed.reason : new Error("read the articles but found no category: layout changed?");
+  }
+  return items.filter((_, n) => filed[n].length && filed[n].every((c) => keep.includes(c)));
 }
 
 // Read an article page: its og:image, and (when `wantText`) the opening text to

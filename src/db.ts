@@ -2,9 +2,9 @@
 // reader did with each one (read, like, save, hide). Editions themselves stay in KV.
 
 import type { Env, Edition } from "./index";
-import { SOURCES, type Topic } from "./sources";
+import { KNOWN, type Topic } from "./sources";
 
-const topicOf = new Map(SOURCES.map((s) => [s.id, s.topic]));
+const topicOf = new Map(KNOWN.map((s) => [s.id, s.topic]));
 
 export type MarkKind = "read" | "like" | "save" | "hide";
 const COLUMN: Record<MarkKind, string> = { read: "read_at", like: "liked_at", save: "saved_at", hide: "hidden_at" };
