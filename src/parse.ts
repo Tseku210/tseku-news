@@ -1,6 +1,8 @@
 // Small, dependency-free parsers. They work on strings with bounded regexes so a
 // daily run stays cheap in CPU time.
 
+import type { Topic } from "./sources";
+
 export interface Item {
   title: string;
   url: string;
@@ -8,8 +10,10 @@ export interface Item {
   brief?: string; // 1–2 sentence AI summary (see summarize.ts); shown instead of the excerpt
   date?: string; // ISO
   source: string; // Source.id
+  topic?: Topic; // the section it was given, when its source is about many things (see sections.ts)
   meta?: string; // e.g. "6 min read" or "412 points"
   discuss?: string; // e.g. HN comments link
+  thread?: string; // AI line on what the HN comments add (see threads.ts)
   image?: string; // https thumbnail from the feed or the page's og:image
   also?: string[]; // other Source.ids that carried the same link (a ranking signal)
   by?: string; // author of a social post (display name)

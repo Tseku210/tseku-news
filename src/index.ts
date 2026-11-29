@@ -8,6 +8,8 @@ import { isSignedIn, sameOrigin, signIn, signOutCookie } from "./auth";
 import { computeTrends } from "./trends";
 import { addVectors, computeFit, forgetTaste, getCover, getFit, getTaste, personalize, tasteSummary } from "./taste";
 import { addBriefs, cachedBriefs } from "./summarize";
+import { addSections } from "./sections";
+import { addThreads } from "./threads";
 import { bskyFeedUrl, fetchXTimeline, mergePosts, parseBsky, parseXTimeline, requireRecentX } from "./social";
 import { attention, nextHealth, type Health } from "./health";
 
@@ -222,6 +224,14 @@ export async function runDaily(env: Env, date: string, now: number): Promise<Edi
   } catch (e) {
     console.error("summaries failed", e);
   }
+  // With the summaries at hand, each Hacker News story's section and a line on its thread.
+  // Saved together, since KV takes one write a second to a key.
+  try {
+    const changed = (await addSections(env, edition.items)) + (await addThreads(env, edition.items));
+    if (changed) await env.NEWS.put(`edition:${date}`, JSON.stringify(edition), { expirationTtl: 180 * DAY });
+  } catch (e) {
+    console.error("sections and threads failed", e);
+  }
   // Copy the stories to D1 for search, trends and marks. A failure here leaves the edition as is.
   try {
     await ensureIndexed(env, edition);
@@ -280,6 +290,7 @@ export async function assemble(env: Env, date: string, now: number, collected: M
       if (dup) {
         // Carried by more than one source: remember it, it helps ranking.
         if (dup.source !== it.source && !dup.also?.includes(it.source)) (dup.also ??= []).push(it.source);
+        dup.discuss ??= it.discuss;
         continue;
       }
       if (seen.has(it.url)) continue;

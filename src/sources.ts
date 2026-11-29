@@ -109,3 +109,7 @@ const RETIRED: Pick<Source, "id" | "name" | "topic" | "weight">[] = [
 ];
 
 export const KNOWN = [...SOURCES, ...RETIRED];
+
+const sourceTopic = new Map(KNOWN.map((s) => [s.id, s.topic]));
+// The section a story goes in: its own when it was given one, else its source's.
+export const topicOf = (it: { source: string; topic?: Topic }): Topic => it.topic ?? sourceTopic.get(it.source) ?? "tech";
