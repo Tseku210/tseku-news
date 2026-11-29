@@ -1,4 +1,5 @@
 import { SOURCES, TOPICS } from "./sources";
+import { columns, ems, lines, rows, GUTTER, PAGE_W } from "./columns";
 import type { Item } from "./parse";
 import type { Edition } from "./index";
 import { coverage, important, rank, topPicks, type Personalize, type Ranked } from "./rank";
@@ -70,11 +71,19 @@ const SANS = `"Libre Franklin","Franklin Gothic Medium","Helvetica Neue",Arial,s
 const EASE_INK = "cubic-bezier(.2,.7,.2,1)";
 const EASE_RULE = "cubic-bezier(.6,0,.2,1)";
 
+// A brief across the page: headline and source beside the summary, or the source beside the headline.
+const BRIEF_ROW = `display:grid;grid-template:"h p" auto "foot p" 1fr/minmax(0,1fr) minmax(0,1fr);column-gap:28px;row-gap:5px`;
+const BRIEF_BARE = `grid-template:"h foot" auto/minmax(0,1fr) fit-content(45%)`;
+// A lead across the page, its source under the headline, or (R) under the summary.
+const LEAD_ROW = `display:grid;grid-template:"hd p" auto "foot p" 1fr/minmax(0,var(--a)) minmax(0,1fr);column-gap:28px`;
+const LEAD_ROW_R = `grid-template:"hd p" auto "hd foot" 1fr/minmax(0,var(--a)) minmax(0,1fr)`;
+
 const CSS = `
 :root{${LIGHT}}
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){${DARK}}}
 :root[data-theme="dark"]{${DARK}}
 *{box-sizing:border-box}
+[hidden]{display:none!important}
 html{-webkit-text-size-adjust:100%;scroll-padding-top:12px}
 body{margin:0;background:var(--grain),var(--bg);color:var(--fg);font:16px/1.5 ${SERIF};-webkit-font-smoothing:antialiased}
 a{color:inherit;text-decoration:none}
@@ -126,19 +135,18 @@ a{color:inherit;text-decoration:none}
 .story h3 a::after,.story h4 a::after{content:"";position:absolute;inset:0;z-index:1}
 @media (hover:hover){.story:hover h3 a,.story:hover h4 a{background-size:100% 1px}}
 .story h3 a:focus-visible,.story h4 a:focus-visible{background-size:100% 1px}
-.story p{margin:7px 0 0;font-size:15px;line-height:1.45;color:var(--muted);overflow-wrap:break-word;text-align:left;text-wrap:pretty;-webkit-hyphens:auto;hyphens:auto;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden}
+.story p{margin:7px 0 0;font-size:15px;line-height:1.45;color:var(--muted);overflow-wrap:break-word;text-align:left;text-wrap:pretty;-webkit-hyphens:auto;hyphens:auto}
 .meta{font:italic 400 12.5px/1.45 ${SERIF};color:var(--dim);overflow-wrap:anywhere}
 .meta a{position:relative;z-index:2;color:var(--muted);text-decoration:underline;text-underline-offset:2px}
 .meta .rt{color:var(--muted)}
-.foot{margin-top:9px}
-.foot .acts{margin:4px 0 -6px -7px}
+.foot{display:flex;align-items:flex-end;justify-content:space-between;gap:8px;margin-top:9px}
+.foot .meta{flex:1;min-width:0}
+.foot .acts{margin:-6px -6px -6px 0}
 
 .pic{position:relative;aspect-ratio:3/2;overflow:hidden;background:color-mix(in srgb,var(--c,var(--dim)) 16%,var(--tint))}
 .pic img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:var(--tint)}
-/* Large pictures are shown whole, at their own shape, so screenshots aren't cut mid-word.
-   If the image fails to load it is removed and the hatched panel keeps its 3:2 box. */
-.lead .pic:has(img),.pic-top>.pic:has(img){aspect-ratio:auto}
-.lead .pic img,.pic-top>.pic img{position:relative;display:block;height:auto;max-height:560px;object-fit:contain}
+/* A picture on top of a story has the usual 1200x630 shape, so most are shown whole. */
+.pic-top>.pic{aspect-ratio:1200/630}
 .ph{position:absolute;inset:0;display:grid;place-items:center;padding:12px;text-align:center;font:italic 600 22px/1.15 ${DISPLAY};color:color-mix(in srgb,var(--c,var(--fg)) 55%,var(--fg));opacity:.55;
   background:repeating-linear-gradient(135deg,transparent 0 7px,color-mix(in srgb,var(--fg) 5%,transparent) 7px 8px)}
 figure{margin:0}
@@ -147,21 +155,33 @@ figcaption{margin-top:6px;font:400 11px/1.4 ${SANS};color:var(--dim);text-align:
 .thumb{float:right;width:96px;margin:2px 0 6px 14px;aspect-ratio:1}
 .thumb .ph{font-size:12px}
 
-/* Front page: lead package plus two text stories on the left, a picture story and briefs on the right. */
-.front{display:grid;grid-template-columns:minmax(0,2.3fr) minmax(0,1fr);margin-top:20px}
-.front-main{padding-right:24px;border-right:1px solid var(--line)}
-.front-side{padding-left:24px}
-.lead{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);column-gap:24px;padding-bottom:20px;border-bottom:1px solid var(--line)}
-.lead-head{grid-column:1/-1;margin-bottom:14px}
-.lead .lead-text{display:flex;flex-direction:column}
-.lead h3{font-size:42px;line-height:1.06;letter-spacing:-.02em}
-.lead .lead-text>p{display:block;margin-top:0;font-size:16.5px;line-height:1.5;color:var(--fg);text-align:justify}
-.lead.no-pic{grid-template-columns:minmax(0,1fr)}
-.lead.no-pic h3{font-size:46px;max-width:22ch}
-.lead.no-pic .lead-text>p{font-size:18px;max-width:62ch}
+/* The lead: headline and summary beside a picture. --pic (fitLead) is the picture's share of the
+   width at which it is about as tall as the text; it then stretches to the text, so neither
+   side ends in empty space. */
+.front{margin-top:20px}
+.lead{display:grid;grid-template-columns:minmax(0,1fr) calc(var(--pic)*100%);column-gap:28px;padding-bottom:20px;border-bottom:1px solid var(--line)}
+.lead-text{display:flex;flex-direction:column}
+.lead h3{font-size:clamp(40px,calc(var(--h,54)*.0833vw),calc(var(--h,54)*1px));line-height:1.06;letter-spacing:-.02em}
+.sec .lead h3{font-size:clamp(27px,2.8vw,32px)}
+.sec .lead .lead-text>p{font-size:16.5px}
+.lead .lead-text>p{margin-top:14px;font-size:19px;line-height:1.5;color:var(--fg);text-align:justify}
+.lead figure{display:flex;flex-direction:column}
+.lead .pic{flex:1;aspect-ratio:auto;min-height:100px}
+.lead .pic img{object-position:50% 30%}
+.lead.no-pic{display:block}
+.lead.no-pic .lead-text{display:block}
+/* Without a picture beside it: the headline beside the summary. */
+.lead.no-pic .lead-text:has(p){${LEAD_ROW}}
+.lead.no-pic.foot-r .lead-text:has(p){${LEAD_ROW_R}}
+.lead-text>.hd{grid-area:hd}
+.lead-text>.foot{grid-area:foot}
+.lead.no-pic .lead-text>p{grid-area:p;display:flow-root;margin-top:0;font-size:18px}
 /* Drop cap on the opening paragraph of a lead. */
 .lead .lead-text>p::first-letter{float:left;font:900 4.1em/.8 ${DISPLAY};margin:.06em .08em -.05em 0;color:var(--ink)}
-.jump{display:block;margin-top:10px;font:italic 400 13.5px/1.4 ${SERIF};color:var(--muted)}
+.lead .foot{flex-wrap:wrap;justify-content:flex-start;gap:2px 16px;margin-top:12px}
+.lead .foot .meta{flex:0 1 auto;min-width:min-content}
+.lead .foot .acts{margin-left:auto}
+.jump{font:italic 400 13.5px/1.4 ${SERIF};color:var(--muted)}
 .jump a{white-space:nowrap;position:relative;z-index:2;color:var(--fg);text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px}
 .jump a:hover{text-decoration-thickness:2px}
 /* Pull quote: the newest post, set large between heavy rules. */
@@ -172,13 +192,27 @@ figcaption{margin-top:6px;font:400 11px/1.4 ${SANS};color:var(--dim);text-align:
 .pull figcaption{display:flex;align-items:center;gap:8px;margin-top:12px;text-align:left;font:600 11px/1.3 ${SANS};letter-spacing:.08em;text-transform:uppercase;color:var(--fg)}
 .pull figcaption img{width:26px;height:26px;border-radius:50%;object-fit:cover}
 .pull figcaption span{color:var(--dim);font-weight:500}
-.trio{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding-top:18px}
-.trio>.story{padding:0 18px}
-.trio>.story:first-child{padding-left:0}
-.trio>.story:last-child{padding-right:0}
-.trio>.story+.story{border-left:1px solid var(--line)}
-.front-side>.story+.story,.col>.story+.story{margin-top:16px;padding-top:16px;border-top:1px solid var(--line)}
-.front-side>.story:first-child h3{font-size:23px}
+/* Too few or too unlike to set level: full-width strips, headline beside summary. */
+.strips>.story{padding:16px 0;border-bottom:1px solid var(--line);display:grid;grid-template:"hd p" auto "foot p" 1fr/minmax(0,1fr) minmax(0,1fr);column-gap:28px}
+.strips>.foot-r{grid-template:"hd p" auto "hd foot" 1fr/minmax(0,1fr) minmax(0,1fr)}
+.strips>.bare{grid-template:"hd foot" auto/minmax(0,1fr) fit-content(45%)}
+.strips>.bare .foot{align-self:end}
+.sec-h+.strips>:first-child{padding-top:0}
+.strips .hd{grid-area:hd}
+.strips .foot{grid-area:foot}
+.strips p{grid-area:p;margin-top:0;font-size:16px}
+/* More: columns set level by columns.ts. Items stretch over the last few pixels so every column
+   ends on the same line; where a column has a picture, the picture takes most of it. */
+.cols{display:grid;grid-template-columns:var(--cols);column-gap:${GUTTER}px;margin-top:18px}
+.col{display:flex;flex-direction:column;position:relative}
+.col+.col::before{content:"";position:absolute;inset:0 auto 0 -${GUTTER / 2}px;border-left:1px solid var(--line)}
+.col>*{flex:1 0 auto;margin-bottom:14px;padding-bottom:14px;border-bottom:1px solid var(--line)}
+.col>:last-child{margin-bottom:0}
+.col>.has-pic{display:flex;flex-direction:column;flex-grow:12}
+.has-pic>.pic{flex:1 0 auto}
+.pic-top h3{font-size:23px}
+.col>.pull{margin-top:6px}
+.col>.pull:last-child{margin-bottom:0}
 [lang=mn] p,p[lang=mn]{text-align:left!important}
 
 /* Topic sections */
@@ -190,37 +224,12 @@ figcaption{margin-top:6px;font:400 11px/1.4 ${SANS};color:var(--dim);text-align:
 .sec-h .pg+a.top{margin-left:0}
 .sec-h a.top{margin-left:auto;font:500 12px/1.3 ${SANS};color:var(--dim)}
 .sec-h a.top:hover{color:var(--fg)}
-.sec-grid{display:grid;grid-template-columns:minmax(0,2.3fr) minmax(0,1fr)}
-.sec-main{padding-right:24px;border-right:1px solid var(--line)}
-.sec-main:only-child{border-right:0;padding-right:0}
-.sec-grid.solo{grid-template-columns:minmax(0,1fr)}
-.solo .lead .pic:not(:has(img)){aspect-ratio:21/9}
-.sec-main .lead h3{font-size:32px}
-.sec-main>.lead:last-child,.front-main>.lead:last-child{border-bottom:0;padding-bottom:0}
-.sec-grid>.col{padding-left:24px;display:flex;flex-direction:column;justify-content:space-between}
-.sec-grid.flip{grid-template-columns:minmax(0,1fr) minmax(0,2.3fr)}
-.sec-grid.flip>.col{order:-1;padding:0 24px 0 0;border-right:1px solid var(--line)}
-.sec-grid.flip>.sec-main{padding:0 0 0 24px;border-right:0}
-/* A short section runs as plain text columns, with no picture or rail. */
-.sec-cols{display:grid;grid-template-columns:repeat(var(--n,3),minmax(0,1fr))}
-.sec-cols>.story{padding:0 18px}
-.sec-cols>.story:first-child{padding-left:0}
-.sec-cols>.story:last-child{padding-right:0}
-.sec-cols>.story+.story{border-left:1px solid var(--line)}
-.sec-cols .story p{max-width:68ch}
-.trio.pair{grid-template-columns:repeat(2,minmax(0,1fr))}
-.trio.across{padding-top:0}
-.story.big h3{font-size:28px;line-height:1.12;letter-spacing:-.015em}
-.story.big p{font-size:16px;-webkit-line-clamp:6}
-.story p.ai{display:block;overflow:visible}
-.trio+.trio{margin-top:18px;border-top:1px solid var(--line)}
-.cols3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));column-gap:24px;margin-top:6px}
-
 /* Rows: compact stories in lists (more, search, saved) */
 .list{display:flex;flex-direction:column}
 .list>.row:first-child{border-top:0}
 .repos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:32px;margin-top:6px;background:linear-gradient(var(--line),var(--line)) 50% 0/1px 100% no-repeat}
 .repo{display:flex;gap:14px;align-items:flex-start;padding:14px 0;border-bottom:1px solid var(--line)}
+.repo:last-child:nth-child(odd){grid-column:1/-1;background:var(--bg)}
 .repo-n{flex:none;width:30px;font:italic 700 28px/1 ${DISPLAY};color:var(--dim);text-align:right;padding-top:2px}
 .repo-body{flex:1;min-width:0}
 .repo h4{font:700 17px/1.3 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;overflow-wrap:anywhere;letter-spacing:-.01em}
@@ -234,8 +243,10 @@ figcaption{margin-top:6px;font:400 11px/1.4 ${SANS};color:var(--dim);text-align:
 .repo-facts .lang{display:inline-flex;align-items:center;gap:6px}
 .repo-facts .lang i{width:10px;height:10px;border-radius:50%;display:inline-block}
 .repo-facts .stars{font-weight:700;color:var(--fg)}
-.posts{display:block;columns:3;column-gap:40px;column-rule:1px solid var(--line);margin-top:6px}
-.post{break-inside:avoid;margin:0 0 18px;padding:0 0 14px;border-bottom:1px solid var(--line)}
+.stacked>.post{padding:14px 0;border-bottom:1px solid var(--line)}
+.stacked>.has-pic{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-auto-rows:auto;column-gap:28px;align-content:start}
+.stacked>.has-pic>*{grid-column:1}
+.stacked>.has-pic>.pic{grid-column:2;grid-row:1/span 9;height:auto;aspect-ratio:auto;min-height:150px;margin:0}
 .post header{display:flex;align-items:center;gap:10px;margin-bottom:10px}
 .post .face{position:relative;flex:none;width:38px;height:38px;border-radius:50%;overflow:hidden;display:grid;place-items:center;background:var(--chip);border:1px solid var(--line);font:italic 700 17px/1 ${DISPLAY};color:var(--muted)}
 .post .face img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
@@ -257,15 +268,21 @@ figcaption{margin-top:6px;font:400 11px/1.4 ${SANS};color:var(--dim);text-align:
 .q-who span{white-space:nowrap}
 .q-text{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:6;overflow:hidden;white-space:pre-line;font:400 14.5px/1.45 ${SERIF};color:var(--fg)}
 .post .meta a{position:static}
-.briefs{columns:3;column-gap:28px;column-rule:1px solid var(--line);margin-top:22px;border-top:1px solid var(--rule)}
-.briefs-h{column-span:all;margin:0;padding:8px 0 2px;font:700 11px/1.4 ${SANS};text-transform:uppercase;letter-spacing:.1em;color:var(--muted)}
+.briefs{margin-top:22px;border-top:1px solid var(--rule)}
+.briefs .cols{margin-top:0}
+.briefs-h{margin:0;padding:8px 0 10px;font:700 11px/1.4 ${SANS};text-transform:uppercase;letter-spacing:.1em;color:var(--muted)}
 .briefs-h::before{content:"\\25A0";margin-right:7px;color:var(--fg)}
-.brief{break-inside:avoid;padding:12px 0;border-bottom:1px solid var(--line)}
+.stacked>.brief{padding:12px 0;border-bottom:1px solid var(--line)}
+.stacked .brief-text{${BRIEF_ROW}}
+.stacked .brief-text:not(:has(p)){${BRIEF_BARE}}
+.stacked .brief-text>:is(h4,p,.foot){margin-top:0;align-self:start}
+.stacked .brief-text>h4{grid-area:h}
+.stacked .brief-text>p{grid-area:p}
+.stacked .brief-text>.foot{grid-area:foot}
 .brief h4{font:600 15.5px/1.3 ${SERIF};display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
 .brief p{margin:5px 0 0;font:400 13.5px/1.45 ${SERIF};color:var(--muted);text-align:left;text-wrap:pretty;-webkit-hyphens:auto;hyphens:auto;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 .brief .foot{margin-top:7px}
 .row{display:flex;gap:14px;align-items:flex-start;padding:12px 0;border-top:1px solid var(--line)}
-.cols3 .row{border-top:1px solid var(--line)}
 .row .row-text{flex:1;min-width:0}
 .row h4{font-size:16px}
 .row .meta{margin-top:5px}
@@ -297,7 +314,7 @@ h2 small{color:var(--dim);font-weight:500;font-size:12px;margin-left:6px;letter-
 .simple li a:hover{text-decoration:underline}
 .simple li span{font:500 11px/1 ${SANS};letter-spacing:.06em;margin-left:6px}
 
-/* Like / save / hide sit on their own line under the source line. With a mouse they
+/* Like / save / hide sit at the end of the source line. With a mouse they
    appear when the story is hovered or focused; a liked or saved mark always shows. */
 .acts{position:relative;z-index:2;display:flex;gap:2px;flex:none}
 .acts button{appearance:none;border:0;background:transparent;color:var(--dim);width:28px;height:28px;cursor:pointer;display:grid;place-items:center;padding:0}
@@ -349,23 +366,47 @@ h2 small{color:var(--dim);font-weight:500;font-size:12px;margin-left:6px;letter-
 .note{color:var(--dim);font:400 13px/1.5 ${SANS}}
 .err-msg{color:var(--red);font:400 14px/1.4 ${SANS}}
 
+/* Narrower: the lead's picture goes above its text, and the columns close up. */
 @media (max-width:960px){
-  .front,.sec-grid,.sec-grid.flip{grid-template-columns:minmax(0,1fr)}
-  .sec-grid.flip>.col{order:0;padding:18px 0 0;border-right:0}
-  .sec-grid.flip>.sec-main{padding-left:0}
-  .front-main,.sec-main{padding-right:0;border-right:0}
-  .front-side,.sec-grid>.col{padding-left:0;margin-top:18px;padding-top:18px;border-top:1px solid var(--line)}
-  .front-side{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:24px}
-  .front-side>.story:first-child{grid-row:span 3}
-  .front-side>.story+.story{margin-top:0}
-  .front-side>.story:nth-child(2){border-top:0;padding-top:0}
-  .cols3{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .briefs{columns:2}
-  .posts{columns:2}
+  .lead{display:flex;flex-direction:column}
+  .lead .lead-text{display:block}
+  .lead figure{order:-1;margin-bottom:14px}
+  .lead .pic:has(img){min-height:0}
+  .lead .pic:not(:has(img)){aspect-ratio:21/9}
+  .lead .pic img{position:relative;display:block;height:auto;max-height:520px;object-fit:contain}
+  .lead{--a:var(--n)!important}
+  .lead .lead-text:has(p){${LEAD_ROW}}
+  .lead.foot-r .lead-text:has(p){${LEAD_ROW_R}}
+  .lead .lead-text>p{grid-area:p;display:flow-root;margin-top:0;text-align:left}
   .logo{font-size:60px}
   .ear{max-width:150px;font-size:10.5px}
   .ear b{font-size:13.5px}
-  .lead h3{font-size:36px}
+  .cols{column-gap:24px}
+  .col+.col::before{left:-12px}
+  .col .story h3{font-size:18px}
+  .col .thumb{width:64px}
+}
+/* Too narrow for three columns: everything runs full width, one story under another. */
+@media (max-width:760px){
+  .repos{grid-template-columns:minmax(0,1fr);background:none}
+  .cols{display:block}
+  .col+.col::before{content:none}
+  .col>*,.col>:last-child,.col>.pull:last-child{margin-bottom:14px}
+}
+/* Between the two, a column's stories are set like strips. */
+@media (min-width:641px) and (max-width:760px){
+  .col>.story:not(.has-pic,.post,.brief,.bare):not(:has(.thumb)){display:grid;grid-template:"hd p" auto "foot p" 1fr/minmax(0,1fr) minmax(0,1fr);column-gap:28px}
+  .col>.story.foot-r:not(.has-pic):not(:has(.thumb)){grid-template:"hd p" auto "hd foot" 1fr/minmax(0,1fr) minmax(0,1fr)}
+  .col>.bare:not(.has-pic):not(:has(.thumb)){display:grid;grid-template:"hd foot" auto/minmax(0,1fr) fit-content(45%);column-gap:28px;align-items:end}
+  .col>.story:not(.has-pic,.post,.brief)>.hd{grid-area:hd}
+  .col>.story:not(.has-pic,.post,.brief)>.foot{grid-area:foot}
+  .col>.story:not(.has-pic,.post,.brief):not(:has(.thumb))>p{grid-area:p;margin-top:0}
+  .brief-text{${BRIEF_ROW}}
+  .brief-text:not(:has(p)){${BRIEF_BARE}}
+  .brief-text>:is(h4,p,.foot){margin-top:0;align-self:start}
+  .brief-text>h4{grid-area:h}
+  .brief-text>p{grid-area:p}
+  .brief-text>.foot{grid-area:foot}
 }
 @media (max-width:640px){
   .wrap{padding:0 16px 48px}
@@ -381,31 +422,19 @@ h2 small{color:var(--dim);font-weight:500;font-size:12px;margin-left:6px;letter-
   .sections small{display:none}
   .sections{justify-content:flex-start;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;gap:20px;padding:10px 0}
   .sections::-webkit-scrollbar{display:none}
-  .lead{grid-template-columns:minmax(0,1fr);gap:12px}
-  .lead figure{order:-1;margin:0 -16px}
+  .lead figure{margin:0 -16px 12px}
   .lead figcaption{padding:0 16px}
   .story.lead h3{font-size:30px}
-  .lead-head{margin:14px 0 10px}
-  .lead.no-pic h3{font-size:32px}
-  .lead.no-pic .lead-text>p{font-size:16.5px}
-  .lead .lead-text>p{text-align:left;text-wrap:pretty}
+  .lead .lead-text:has(p),.lead.no-pic .lead-text:has(p),.lead.no-pic.foot-r .lead-text:has(p),.lead.foot-r .lead-text:has(p){display:block}
+  .lead .lead-text>p,.lead.no-pic .lead-text>p{margin-top:14px;font-size:16.5px;text-align:left;text-wrap:pretty}
   .sec-h{font-size:26px;flex-wrap:wrap;row-gap:2px}
   .pull blockquote{font-size:20px}
-  .trio,.trio.pair{grid-template-columns:minmax(0,1fr);padding-top:0}
-  .trio>.story{padding:16px 0 0!important;margin-top:16px;border-left:0!important;border-top:1px solid var(--line)}
-  .trio>.story:first-child{border-top:0;margin-top:0}
-  .trio+.trio{padding-top:16px;margin-top:16px}
-  .front-side{display:block}
-  .front-side>.story+.story{margin-top:16px;padding-top:16px;border-top:1px solid var(--line)}
-  .front-side>.story:first-child h3{font-size:21px}
+  .strips>.story,.strips>.foot-r,.strips>.bare{display:block}
+  .strips p{margin-top:7px}
+  .stacked>.has-pic,.stacked .brief-text{display:block}
+  .stacked .brief-text>*+*{margin-top:6px!important}
+  .stacked>.has-pic>.pic{height:auto;aspect-ratio:16/9}
   .story h3{font-size:19px}
-  .cols3,.repos{grid-template-columns:minmax(0,1fr)}
-  .briefs{columns:1}
-  .sec-cols{grid-template-columns:minmax(0,1fr)}
-  .sec-cols>.story{padding:0}
-  .sec-cols>.story+.story{border-left:0;margin-top:16px;padding-top:16px;border-top:1px solid var(--line)}
-  .posts{columns:1}
-  .repos{background:none}
   .intro h1{font-size:32px}
   .spark{grid-template-columns:100px minmax(0,1fr) 34px;gap:8px}
   .axis{margin:2px 42px 0 108px}
@@ -573,32 +602,137 @@ const kicker = (it: Ranked, showTopic: boolean) =>
   `<div class="kick">${showTopic ? `${esc(shortLabel(it.topic))} <span>· ${esc(srcName(it))}</span>` : esc(srcName(it))}</div>`;
 const headline = (it: Ranked, tag: "h3" | "h4") =>
   `<${tag}><a href="${esc(it.url)}" target="_blank" rel="noopener">${esc(it.title)}</a></${tag}>`;
-// AI summaries are short and shown in full; a feed excerpt (the fallback) is clamped.
-const summary = (it: Ranked) =>
-  it.brief ? `<p class="ai">${esc(it.brief)}</p>` : it.summary ? `<p>${esc(it.summary)}</p>` : "";
+const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 3).replace(/\s+\S*$/, "")}…` : s);
+// AI summaries are short and shown in full; a feed excerpt (the fallback) is cut short.
+const summaryText = (it: Ranked) => it.brief ?? clip(it.summary ?? "", 240);
+const summary = (it: Ranked) => {
+  const text = summaryText(it);
+  return text ? `<p>${esc(text)}</p>` : "";
+};
 
-// The lead of a page or section: a banner headline across the top, then the summary
-// (with a drop cap) beside a large picture, and a jump line, as on a front page:
-// where the full story is, and on the front page, where its section starts.
+// How to set a lead with a picture: the headline's size, and the picture's share of the page
+// width, at which a 1200x630 picture, the usual size, is about as tall as the text beside it and
+// the headline's lines are about full. Estimated; CSS stretches the picture over the difference.
+const FRONT_H = [54, 64, 76];
+const SHORT_H = 20; // a headline this short is set larger
+function fitLead(it: Ranked, sizes: number[], p: number): { share: number; h: number } {
+  let best = { share: 0.5, h: sizes[0], off: Infinity };
+  const text = summaryText(it);
+  for (const h of text.length < LEAD_TEXT || it.title.length < SHORT_H ? sizes : sizes.slice(0, 1))
+    for (let share = 0.18; share < 0.63; share += 0.02) {
+      const col = PAGE_W * (1 - share) - 28;
+      // A headline's lines break at words, so count them a little wider than they are.
+      const rows = lines(it.title, h * 1.08, col);
+      const tall = 53 + rows * h * 1.06 + (text ? 14 + lines(text, p, col) * p * 1.5 : 0);
+      const ragged = text && it.title.length >= SHORT_H ? 0 : col - (it.title.length * h * 0.43) / rows;
+      const off = Math.abs(tall - (PAGE_W * share * 630) / 1200 - 21) + Math.max(0, ragged) * 0.3;
+      if (off < best.off) best = { share: Math.round(share * 100) / 100, h, off };
+    }
+  return best;
+}
+
+// How to set a lead across the page: the headline's width against the summary's at which the two
+// end about level, and whether the source goes under the summary.
+function split(it: Ranked, width: number, size: number, p: number, side?: boolean): { a: number; footR: boolean } {
+  let best = { a: 1, footR: side ?? false, off: Infinity };
+  const head = ems(it.title) * 1.08;
+  const text = ems(summaryText(it)) + 4; // the drop cap takes about four ems
+  for (let share = 0.4; share < 0.67; share += 0.02) {
+    const w = (width - 28) * share;
+    const left = 19 + rows(head, size, w) * size * 1.06;
+    const right = Math.max(3, rows(text, p, width - 28 - w)) * p * 1.5;
+    const off = Math.abs(Math.abs(left - right) - 31) + Math.abs(share - 0.5) * 10;
+    if (off < best.off && (side ?? left > right) === left > right) best = { a: Math.round((share / (1 - share)) * 100) / 100, footR: left > right, off };
+  }
+  return best;
+}
+
+// The lead of a page or section: the headline and summary (with a drop cap) beside a large
+// picture, and a jump line, as on a front page: where the full story is, and on the front
+// page, where its section starts.
 function lead(it: Ranked, showTopic: boolean, view: View, jumpTo?: { id: string; label: string; page: string }): string {
   const m = markAttrs(it, view);
   const fig = it.image ? `<figure>${pic(it, true)}<figcaption>Image: ${esc(srcName(it))}</figcaption></figure>` : "";
+  const fit = it.image ? fitLead(it, showTopic ? FRONT_H : [32], showTopic ? 19 : 16.5) : undefined;
   const h = host(it.url);
   const jump = `<span class="jump">${h ? `Full story at <a href="${esc(it.url)}" target="_blank" rel="noopener">${esc(h)}</a>` : ""}${
     jumpTo ? `${h ? ". " : ""}More ${esc(jumpTo.label)}, <a href="#${jumpTo.id}">Section ${jumpTo.page}</a>.` : h ? "." : ""
   }</span>`;
-  return `<article class="story lead t-${it.topic}${it.image ? "" : " no-pic"}${m.cls}"${m.data}><div class="lead-head">${kicker(it, showTopic)}${headline(it, "h3")}</div><div class="lead-text">${summary(it)}${jump}
-<div class="foot">${meta(it, false)}${acts(it, view)}</div></div>${fig}</article>`;
+  // Across the page, the headline gets --a fr to the summary's 1 (--n when it's narrow).
+  const wide = split(it, PAGE_W, showTopic ? FRONT_H[0] : 32, 18);
+  const narrow = split(it, 720, showTopic ? 42 : 27, showTopic ? 18 : 16.5, it.image ? undefined : wide.footR);
+  const footR = it.image ? narrow.footR : wide.footR;
+  const share = ` style="${fit ? `--pic:${fit.share};--h:${fit.h};` : ""}--a:${wide.a}fr;--n:${narrow.a}fr"`;
+  return `<article class="story lead t-${it.topic}${it.image ? "" : " no-pic"}${footR ? " foot-r" : ""}${m.cls}"${m.data}${share}><div class="lead-text"><div class="hd">${kicker(it, showTopic)}${headline(it, "h3")}</div>${summary(it)}
+<div class="foot">${jump}${meta(it, false)}${acts(it, view)}</div></div>${fig}</article>`;
 }
 
 // A column story. pic: "top" shows the picture above the headline, "thumb" a small square
 // floated right, "none" keeps it text only. Stories without a picture are always text only.
-function story(it: Ranked, o: { pic?: "top" | "thumb" | "none"; showTopic?: boolean; tag?: "h3" | "h4"; big?: boolean }, view: View): string {
+function story(it: Ranked, o: { pic?: "top" | "thumb" | "none"; showTopic?: boolean }, view: View): string {
   const m = markAttrs(it, view);
   const p = it.image ? (o.pic ?? "none") : "none";
+  const text = summaryText(it);
+  const half = PAGE_W / 2 - 14;
   const picHtml = p === "top" ? pic(it) : p === "thumb" ? pic(it, false, " thumb") : "";
-  return `<article class="story t-${it.topic}${p === "top" ? " pic-top" : ""}${o.big ? " big" : ""}${m.cls}"${m.data}>${picHtml}${kicker(it, o.showTopic ?? false)}${headline(it, o.tag ?? "h3")}${summary(it)}
+  return `<article class="story t-${it.topic}${p === "top" ? " pic-top has-pic" : ""}${!text ? " bare" : lines(it.title, 20, half) * 24 + 13 > lines(text, 16, half) * 23.2 ? " foot-r" : ""}${m.cls}"${m.data}>${picHtml}<div class="hd">${kicker(it, o.showTopic ?? false)}${headline(it, "h3")}</div>${summary(it)}
 <div class="foot">${meta(it)}${acts(it, view)}</div></article>`;
+}
+
+// Something to set in columns: its markup, and about how tall it is at a given width.
+interface Block {
+  html: string;
+  height: (width: number) => number;
+  give: number; // px it can be stretched without it showing
+}
+const TEXT_GIVE = 18;
+const PIC_GIVE = 120; // a picture is cropped a little less or more
+
+const RULE = 29; // the padding, rule and margin under each item in a column
+const ACTS = 92; // the width of like / save / hide
+const footEms = (it: Ranked) =>
+  ems([it.meta, host(it.url), ...(it.also ?? []), ...(it.related ?? []), it.discuss && "Discussion"].filter(Boolean).join(" · "));
+
+function storyBlock(it: Ranked, o: { pic?: "top" | "thumb" | "none"; showTopic?: boolean }, view: View): Block {
+  const pic = it.image ? o.pic : "none";
+  const size = pic === "top" ? 23 : 20;
+  const head = ems(it.title);
+  const text = ems(summaryText(it));
+  const foot = footEms(it);
+  return {
+    html: story(it, o, view),
+    give: pic === "top" ? PIC_GIVE : TEXT_GIVE,
+    height: (w) => {
+      const title = 20 + rows(head, size, pic === "thumb" ? w - 110 : w) * size * 1.2;
+      const body = text ? 7 + rows(text, 15, w) * 21.75 : 0;
+      return (pic === "top" ? (w * 630) / 1200 + 10 : 0) + Math.max(title + body, pic === "thumb" ? 104 : 0) + 9 + 18 * rows(foot, 12.5, w - (view.signedIn ? ACTS : 0)) + RULE;
+    },
+  };
+}
+
+// Blocks in level columns; undefined when they can't be made level (too few, or too unlike).
+function inColumns(blocks: Block[]): string | undefined {
+  const cols = columns(blocks, [3, 2], (b, w) => b.height(w), (b) => b.give);
+  return (
+    cols &&
+    `<div class="cols" style="--cols:${cols.map((c) => `minmax(0,${c.fr}fr)`).join(" ")}">${cols
+      .map((c) => `<div class="col">${c.items.map((b) => b.html).join("")}</div>`)
+      .join("")}</div>`
+  );
+}
+
+// A run of stories, set so that no count of them and no length of text leaves part of the page
+// empty: level columns, or full-width strips when they can't be made level. Stories with a
+// picture show it in the first of these ways that comes out level; `extra` goes at the end.
+const STRIPS = 3;
+function fill(list: Ranked[], o: { pic: "top" | "thumb"; pics: number; showTopic?: boolean }, view: View, extra?: Block): string {
+  for (const { pic, pics } of [o, { pic: "top" as const, pics: 1 }, { pic: "top" as const, pics: 2 }, { pic: "top" as const, pics: 0 }]) {
+    const pictured = new Set(list.filter((it) => it.image).slice(0, pics));
+    const blocks = list.map((it) => storyBlock(it, { pic: pictured.has(it) ? pic : "none", showTopic: o.showTopic }, view));
+    const cols = inColumns(extra ? [...blocks, extra] : blocks);
+    if (cols) return cols;
+  }
+  return (list.length ? `<div class="strips">${list.map((it) => story(it, { showTopic: o.showTopic }, view)).join("")}</div>` : "") + (extra?.html ?? "");
 }
 
 // A compact row: headline and source line, with a small picture on the right when there is one.
@@ -610,8 +744,8 @@ function row(it: Ranked, view: View, extra = ""): string {
   }${acts(it, view)}</div>`;
 }
 
-// The rest of a section, after its lead and side column: text-only briefs flowing down
-// three ruled columns. Headline, one or two lines of summary, and the source.
+// The tail of a long section: text-only briefs in three ruled columns. Headline, one or two
+// lines of summary, and the source.
 function brief(it: Ranked, view: View): string {
   const m = markAttrs(it, view);
   const text = it.brief ?? it.summary;
@@ -623,9 +757,22 @@ function brief(it: Ranked, view: View): string {
 }
 
 function briefs(list: Ranked[], label: string, view: View): string {
-  return list.length
-    ? `<div class="briefs"><h3 class="briefs-h">In brief: ${esc(label)}</h3>${list.map((it) => brief(it, view)).join("")}</div>`
-    : "";
+  if (!list.length) return "";
+  const blocks = list.map((it): Block => {
+    const head = ems(it.title);
+    const text = ems(summaryText(it));
+    const foot = ems([srcName(it), it.meta, host(it.url)].join(" · "));
+    return {
+      html: brief(it, view),
+      give: TEXT_GIVE,
+      height: (w) =>
+        Math.min(3, rows(head, 15.5, w)) * 20.15 + 5 * Number(!!text) + Math.min(2, rows(text, 13.5, w)) * 19.6 +
+        7 + 18 * rows(foot, 12.5, w - (view.signedIn ? ACTS : 0)) + RULE,
+    };
+  });
+  return `<div class="briefs"><h3 class="briefs-h">In brief: ${esc(label)}</h3>${
+    inColumns(blocks) ?? `<div class="stacked">${blocks.map((b) => b.html).join("")}</div>`
+  }</div>`;
 }
 
 // Stories read back from D1 (search, saved) as rows, with a link to their edition.
@@ -641,11 +788,10 @@ function storyRows(rows: StoryRow[], view: View): string {
     .join("")}</div>`;
 }
 
-// Under a section's lead go two text stories, so the lead's column is about as tall as the
-// side column next to it; the side column holds three more and the rest follow as rows underneath.
-const PAIR = 2;
-const SIDE_ROWS = 3;
-const SHORT = 3;
+// Under a section's lead go full stories; a tail of at least BRIEFS more runs as briefs.
+const FULL = 6;
+const BRIEFS = 4;
+const LEAD_TEXT = 100; // characters of summary that fill the side of a lead
 
 export function renderEdition(ed: Edition, dates: string[], isLatest: boolean, view: View = PUBLIC): string {
   const all = rank(ed.items, Date.parse(ed.generatedAt), view.personal, coverage(ed.items, view.cover)).filter(
@@ -658,15 +804,10 @@ export function renderEdition(ed: Edition, dates: string[], isLatest: boolean, v
   const top = topPicks(ranked.filter((i) => i.topic !== "posts" && i.topic !== "repos"), 10);
   const topUrls = new Set(top.map((i) => i.url));
 
-  // Front page: lead with picture and two rows of three stories under it; on the right a
-  // picture story and two more. Summaries are shown in full, so the second row is what
-  // keeps the left side about as tall as the right.
+  // Front page: the lead, then the other top stories, opening with one that has a picture.
   const [first, ...others] = top;
-  const trio = others.slice(0, 3);
-  const side = others.slice(3, 6);
-  const trio2 = others.slice(6, 9);
-  const sideFirst = side.findIndex((it) => it.image);
-  if (sideFirst > 0) side.unshift(...side.splice(sideFirst, 1));
+  const pictured = others.slice(0, 6).findIndex((it) => it.image);
+  if (pictured > 0) others.unshift(...others.splice(pictured, 1));
   // Each topic section is a lettered section of the paper, like B and C in print; the front page is A.
   const pages = new Map(
     TOPICS.filter((t) => ranked.some((i) => i.topic === t.id && !topUrls.has(i.url))).map((t, i) => [t.id as string, String.fromCharCode(66 + i)]),
@@ -674,16 +815,7 @@ export function renderEdition(ed: Edition, dates: string[], isLatest: boolean, v
   const firstPage = first && pages.get(first.topic);
   const pull = pullQuote(ranked.filter((i) => i.topic === "posts").sort((a, b) => (b.date ?? "").localeCompare(a.date ?? ""))[0]);
   const front = first
-    ? `<section class="front"><div class="front-main">${lead(first, true, view, firstPage ? { id: first.topic, label: first.topic === "dev" ? "software development" : shortLabel(first.topic), page: firstPage } : undefined)}${
-        [trio, trio2]
-          .filter((r) => r.length)
-          .map((r) => `<div class="trio">${r.map((it) => story(it, { showTopic: true }, view)).join("")}</div>`)
-          .join("")
-      }</div>${
-        side.length
-          ? `<div class="front-side">${side.map((it, i) => story(it, { pic: i === 0 ? "top" : "none", showTopic: true }, view)).join("")}${pull}</div>`
-          : ""
-      }</section>`
+    ? `<section class="front">${lead(first, true, view, firstPage ? { id: first.topic, label: first.topic === "dev" ? "software development" : shortLabel(first.topic), page: firstPage } : undefined)}${fill(others, { pic: "top", pics: 1, showTopic: true }, view, pull)}</section>`
     : "";
 
   const topics = TOPICS.map((t) => {
@@ -696,8 +828,6 @@ export function renderEdition(ed: Edition, dates: string[], isLatest: boolean, v
     .map(({ t, total }) => `<a href="#${t.id}">${esc(t.label)}<small>${total}</small></a>`)
     .join("");
 
-  // Sections with a picture lead alternate which side their rail sits on, as pages do in print.
-  let full = 0;
   const sections = topics
     .filter((x) => x.list.length)
     .map(({ t, list, total }) => {
@@ -705,47 +835,16 @@ export function renderEdition(ed: Edition, dates: string[], isLatest: boolean, v
       if (t.id === "posts") return postsSection(list, view, pg);
       if (t.id === "repos") return reposSection(list, view, pg);
       const head2 = `<h2 class="sec-h">${esc(t.label)} <small>${total} ${total === 1 ? "story" : "stories"}</small>${pg}<a class="top" href="#">Top ↑</a></h2>`;
-      // A short section (three stories or fewer) runs as text columns, the first in larger type.
-      if (list.length <= SHORT) {
-        return `<section id="${t.id}" class="sec t-${t.id}">${head2}
-<div class="sec-cols" style="--n:${list.length}">${list.map((it, i) => story(it, { pic: "none", big: i === 0 && list.length > 1 }, view)).join("")}</div></section>`;
-      }
-      // Lead with the best story that has a picture, if one is near the top.
-      const li = list.slice(0, 3).findIndex((it) => it.image);
-      const items = li > 0 ? [list[li], ...list.filter((_, i) => i !== li)] : list;
-      const [head, ...rest] = items;
-      // No picture to lead with: open with a row of text stories across the main
-      // column (the lead in larger type) so it doesn't sit beside empty space.
-      if (!head.image && rest.length) {
-        const across = [head, ...rest.slice(0, PAIR)];
-        const side = rest.slice(PAIR, PAIR + SIDE_ROWS);
-        const folded = rest.slice(PAIR + SIDE_ROWS);
-        const sideCol = side.length
-          ? `<div class="col">${side.map((it, i) => story(it, { pic: i < 2 ? "thumb" : "none", tag: "h4" }, view)).join("")}</div>`
-          : "";
-        const foldedHtml = folded.length
-          ? briefs(folded, t.label, view)
-          : "";
-        return `<section id="${t.id}" class="sec t-${t.id}"><h2 class="sec-h">${esc(t.label)} <small>${total} ${total === 1 ? "story" : "stories"}</small>${pg}<a class="top" href="#">Top ↑</a></h2>
-<div class="sec-grid${sideCol ? "" : " solo"}"><div class="sec-main"><div class="trio across${across.length === 2 ? " pair" : ""}">${across
-          .map((it, i) => story(it, { pic: "top", showTopic: false, big: i === 0 }, view))
-          .join("")}</div></div>${sideCol}</div>${foldedHtml}</section>`;
-      }
-      // With only a couple of stories left, keep them all in the side column.
-      const pair = rest.length > PAIR ? rest.slice(0, PAIR) : [];
-      const shown = rest.slice(pair.length, pair.length + SIDE_ROWS);
-      const hidden = rest.slice(pair.length + SIDE_ROWS);
-      const col = shown.length
-        ? `<div class="col">${shown.map((it, i) => story(it, { pic: i < 2 ? "thumb" : "none", tag: "h4" }, view)).join("")}</div>`
-        : "";
-      const more = hidden.length
-        ? briefs(hidden, t.label, view)
-        : "";
-      const flip = col && full++ % 2 === 1 ? " flip" : "";
-      return `<section id="${t.id}" class="sec t-${t.id}">${head2}
-<div class="sec-grid${col ? flip : " solo"}"><div class="sec-main">${lead(head, false, view)}${
-        pair.length ? `<div class="trio pair">${pair.map((it) => story(it, {}, view)).join("")}</div>` : ""
-      }</div>${col}</div>${more}</section>`;
+      // A short section runs as strips, without a lead.
+      if (list.length <= STRIPS)
+        return `<section id="${t.id}" class="sec t-${t.id}">${head2}${fill(list, { pic: "thumb", pics: 0 }, view)}</section>`;
+      // Lead with a story near the top that has a summary, best with a picture; without one to
+      // lead with, all the stories run in columns.
+      const able = list.slice(0, 3).filter((it) => summaryText(it).length >= LEAD_TEXT);
+      const head = able.find((it) => it.image) ?? able[0];
+      const rest = list.filter((it) => it !== head);
+      const full = rest.length >= FULL + BRIEFS ? FULL : rest.length;
+      return `<section id="${t.id}" class="sec t-${t.id}">${head2}${head ? lead(head, false, view) : ""}${fill(rest.slice(0, full), { pic: "thumb", pics: 2 }, view)}${briefs(rest.slice(full), t.label, view)}</section>`;
     })
     .join("");
 
@@ -788,13 +887,14 @@ export function renderEdition(ed: Edition, dates: string[], isLatest: boolean, v
   return page(`news.tseku.dev · ${ed.date}`, body, { sections: sectionLinks, view, here: isLatest ? "/" : "", folio, ears, big: true });
 }
 
-// The newest post, set as a pull quote at the foot of the front page's right column.
+// The newest post, set as a pull quote at the end of the front page.
 // It is a quotation from the Posts section, which still lists it.
-function pullQuote(it?: Ranked): string {
-  if (!it) return "";
-  const text = it.title.length > 180 ? `${it.title.slice(0, 177).replace(/\s+\S*$/, "")}…` : it.title;
+function pullQuote(it?: Ranked): Block | undefined {
+  if (!it) return undefined;
+  const text = clip(it.title, 180);
   const face = it.avatar ? `<img src="${esc(it.avatar)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()">` : "";
-  return `<figure class="pull"><blockquote><a href="${esc(it.url)}" target="_blank" rel="noopener">${esc(text)}</a></blockquote><figcaption>${face}${esc(it.by ?? srcName(it))} <span>${esc(it.meta ?? "")}</span></figcaption></figure>`;
+  const html = `<figure class="pull"><blockquote><a href="${esc(it.url)}" target="_blank" rel="noopener">${esc(text)}</a></blockquote><figcaption>${face}${esc(it.by ?? srcName(it))} <span>${esc(it.meta ?? "")}</span></figcaption></figure>`;
+  return { html, give: TEXT_GIVE, height: (w) => 100 + lines(text, 22, w) * 28.2 + RULE };
 }
 
 function roman(n: number): string {
@@ -822,16 +922,26 @@ function quoteBox(it: Item): string {
   }</span></span><span class="q-text">${esc(q.text)}</span></a>`;
 }
 
-function post(it: Ranked, view: View): string {
+function post(it: Ranked, view: View): Block {
   const m = markAttrs(it, view);
   const on = /bsky\.app/.test(it.url) ? "Bluesky" : "X";
   const name = it.by ?? srcName(it);
   const face = `<span class="face" aria-hidden="true">${esc([...name][0]?.toUpperCase() ?? "?")}${
     it.avatar ? `<img src="${esc(it.avatar)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()">` : ""
   }</span>`;
-  return `<article class="post story${m.cls}"${m.data}><header>${face}<div class="who"><b>${esc(name)}</b><span>${esc(it.meta ?? "")}</span></div><span class="net">${on === "X" ? "𝕏" : "Bluesky"}</span></header>
+  const html = `<article class="post story${it.image ? " has-pic" : ""}${m.cls}"${m.data}><header>${face}<div class="who"><b>${esc(name)}</b><span>${esc(it.meta ?? "")}</span></div><span class="net">${on === "X" ? "𝕏" : "Bluesky"}</span></header>
 <p><a href="${esc(it.url)}" target="_blank" rel="noopener">${esc(it.title)}</a></p>${it.image ? pic(it) : ""}${quoteBox(it)}
 <div class="foot"><div class="meta">${esc(postAgo(it.date))}${it.date ? " · " : ""}<a href="${esc(it.url)}" target="_blank" rel="noopener">view on ${on} ↗</a></div>${acts(it, view)}</div></article>`;
+  const paras = (t: string) => t.split("\n").map(ems);
+  const para = (ps: number[], size: number, w: number) => ps.reduce((n, l) => n + Math.max(1, rows(l, size, w)), 0);
+  const text = paras(it.title);
+  const quoted = it.quote ? paras(it.quote.text) : [];
+  return {
+    html,
+    give: it.image ? PIC_GIVE : TEXT_GIVE,
+    height: (w) =>
+      48 + para(text, 16, w) * 24 + 10 + (it.image ? (w * 9) / 16 + 10 : 0) + (it.quote ? 57 + Math.min(6, para(quoted, 14.5, w - 28)) * 21 : 0) + 24 + RULE,
+  };
 }
 
 // Trending repositories as a numbered list of small cards, most stars gained today first:
@@ -868,9 +978,9 @@ function reposSection(list: Ranked[], view: View, pg = ""): string {
 }
 
 function postsSection(list: Ranked[], view: View, pg = ""): string {
-  const posts = [...list].sort((a, b) => (b.date ?? "").localeCompare(a.date ?? ""));
+  const blocks = [...list].sort((a, b) => (b.date ?? "").localeCompare(a.date ?? "")).map((it) => post(it, view));
   return `<section id="posts" class="sec t-posts"><h2 class="sec-h">Posts${pg}<a class="top" href="#">Top ↑</a></h2>
-<div class="posts">${posts.map((it) => post(it, view)).join("")}</div></section>`;
+${inColumns(blocks) ?? `<div class="stacked">${blocks.map((b) => b.html).join("")}</div>`}</section>`;
 }
 
 export function renderArchive(dates: string[], view: View = PUBLIC): string {
