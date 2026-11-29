@@ -32,7 +32,7 @@ export const TOPICS: { id: Topic; label: string }[] = [
   { id: "mongolia", label: "Mongolia" },
   { id: "blogs", label: "Blogs" },
   { id: "repos", label: "Trending repos" },
-  { id: "posts", label: "Posts" },
+  { id: "posts", label: "X posts" },
 ];
 
 export const SOURCES: Source[] = [
