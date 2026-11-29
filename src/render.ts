@@ -60,7 +60,7 @@ const GRAIN_DARK = grain("1", 0.045);
 // story that has no picture) so the page stays black on paper.
 const LIGHT = `--bg:#fbfaf6;--fg:#121212;--ink:#121212;--muted:#555350;--dim:#8a8781;--line:#dcd9d2;--rule:#121212;--chip:#efede7;--tint:#e9e6de;--link:#326891;--red:#c2281f;--grain:${GRAIN_LIGHT};
 --ai:#6f4bd8;--dev:#1f62c9;--startups:#c4530f;--tech:#0c7f6c;--mongolia:#bf2e61;--blogs:#957400;--repos:#24292f;--posts:#3d3d3d`;
-const DARK = `--bg:#121212;--fg:#e9e6df;--ink:#f1eee8;--muted:#aaa69e;--dim:#77746e;--line:#2d2c2a;--rule:#cfcbc2;--chip:#1e1e1d;--tint:#1c1c1b;--link:#8fb8dc;--red:#ff6a5c;--grain:${GRAIN_DARK};
+const DARK = `--bg:#1f1e1c;--fg:#cdc8bd;--ink:#d8d3c8;--muted:#a19c92;--dim:#8b867d;--line:#37352f;--rule:#8c877d;--chip:#2a2926;--tint:#282724;--link:#93b4cf;--red:#e5796b;--grain:${GRAIN_DARK};
 --ai:#a28bff;--dev:#58a6ff;--startups:#ff8a3d;--tech:#2ec4a6;--mongolia:#ff6b9a;--blogs:#e3b341;--repos:#c9d1d9;--posts:#b9b5ad`;
 
 const SERIF = `"Source Serif 4","Source Serif Pro",Georgia,"Times New Roman",serif`;
@@ -79,9 +79,8 @@ const LEAD_ROW = `display:grid;grid-template:"hd p" auto "foot p" 1fr/minmax(0,v
 const LEAD_ROW_R = `grid-template:"hd p" auto "hd foot" 1fr/minmax(0,var(--a)) minmax(0,1fr)`;
 
 const CSS = `
-:root{${LIGHT}}
-@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){${DARK}}}
-:root[data-theme="dark"]{${DARK}}
+:root{color-scheme:light;${LIGHT}}
+:root[data-theme="dark"]{color-scheme:dark;${DARK}}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 html{-webkit-text-size-adjust:100%;scroll-padding-top:12px}
@@ -117,7 +116,6 @@ a{color:inherit;text-decoration:none}
 .mast-right .theme:hover{color:var(--fg);background:var(--chip)}
 .theme .sun{display:none}
 :root[data-theme="dark"] .theme .sun{display:block}:root[data-theme="dark"] .theme .moon{display:none}
-@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .theme .sun{display:block}:root:not([data-theme="light"]) .theme .moon{display:none}}
 .mast-right svg,.acts svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .sections{display:flex;justify-content:center;gap:4px 26px;flex-wrap:wrap;padding:9px 0;border-bottom:1px solid var(--rule);font:600 12.5px/1.4 ${SANS}}
 .sections a{color:var(--fg);white-space:nowrap}
@@ -503,11 +501,11 @@ const ICON = {
 // Runs in <head> before first paint: applies the saved light/dark choice, and marks every
 // page after the first one of a visit as "printed" so the nameplate isn't inked again.
 const HEAD_SCRIPT = `<script>try{var r=document.documentElement,t=localStorage.getItem('theme');if(t==='light'||t==='dark')r.dataset.theme=t;if(sessionStorage.getItem('printed'))r.classList.add('printed');else sessionStorage.setItem('printed','1')}catch(e){}</script>`;
-// Light/dark switch. The page follows the device until the reader picks one; the
+// Light/dark switch. The page is light until the reader picks dark; the
 // choice is kept in localStorage and applied in <head> before first paint.
 const THEME_SCRIPT = `<script>
 (()=>{const b=document.querySelector('.theme');if(!b)return;const r=document.documentElement;
-const dark=()=>r.dataset.theme?r.dataset.theme==='dark':matchMedia('(prefers-color-scheme: dark)').matches;
+const dark=()=>r.dataset.theme==='dark';
 const label=()=>{const l=dark()?'Switch to light mode':'Switch to dark mode';b.title=l;b.setAttribute('aria-label',l);};
 const flip=()=>{const t=dark()?'light':'dark';r.dataset.theme=t;try{localStorage.setItem('theme',t)}catch(e){}label();};
 label();b.addEventListener('click',()=>{
@@ -568,7 +566,7 @@ function page(title: string, body: string, o: PageOpts = {}): string {
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(title)}</title>
 <meta name="description" content="A daily brief of technology, AI, software development, startups and Mongolian startup news.">
-<meta name="color-scheme" content="light dark">
+<meta name="color-scheme" content="light">
 <link rel="alternate" type="application/rss+xml" title="news.tseku.dev" href="/feed.xml">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,900;1,600&family=UnifrakturMaguntia&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;0,8..60,700;1,8..60,400&display=swap" rel="stylesheet">
