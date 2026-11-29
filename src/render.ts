@@ -3,7 +3,7 @@ import type { Item } from "./parse";
 import type { Edition } from "./index";
 import { coverage, important, rank, topPicks, type Personalize, type Ranked } from "./rank";
 import type { Mark, SignalStats, StoryRow } from "./db";
-import type { Trends } from "./trends";
+import type { Name, Trends } from "./trends";
 
 // Who is looking. Signed in, every story gets like / save / hide buttons and
 // opened stories are remembered; marks holds what was done to the stories shown.
@@ -55,8 +55,8 @@ const grain = (rgb: string, a: number) =>
 const GRAIN_LIGHT = grain("0", 0.05);
 const GRAIN_DARK = grain("1", 0.045);
 
-// Newsprint palettes. Topic hues survive only in small places (trend charts,
-// the tint behind a story that has no picture) so the page stays black on paper.
+// Newsprint palettes. Topic hues survive only in small places (the tint behind a
+// story that has no picture) so the page stays black on paper.
 const LIGHT = `--bg:#fbfaf6;--fg:#121212;--ink:#121212;--muted:#555350;--dim:#8a8781;--line:#dcd9d2;--rule:#121212;--chip:#efede7;--tint:#e9e6de;--link:#326891;--red:#c2281f;--grain:${GRAIN_LIGHT};
 --ai:#6f4bd8;--dev:#1f62c9;--startups:#c4530f;--tech:#0c7f6c;--mongolia:#bf2e61;--blogs:#957400;--repos:#24292f;--posts:#3d3d3d`;
 const DARK = `--bg:#121212;--fg:#e9e6df;--ink:#f1eee8;--muted:#aaa69e;--dim:#77746e;--line:#2d2c2a;--rule:#cfcbc2;--chip:#1e1e1d;--tint:#1c1c1b;--link:#8fb8dc;--red:#ff6a5c;--grain:${GRAIN_DARK};
@@ -328,22 +328,58 @@ h2 small{color:var(--dim);font-weight:500;font-size:12px;margin-left:6px;letter-
 .panel{padding:4px 0}
 .panel h3{margin:0 0 8px;font-size:16px}
 .panel p{margin:0 0 8px;color:var(--muted)}
-.tags{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 0;padding:0;list-style:none}
-.tags li,.tags a{font:500 13px/1.3 ${SANS};padding:5px 10px;border:1px solid var(--line);color:var(--fg)}
-.tags a:hover{border-color:var(--rule)}
-.tags small{color:var(--dim);margin-left:5px}
-.meter{height:6px;background:var(--chip);overflow:hidden;margin:8px 0 4px}
-.meter i{display:block;height:100%;background:var(--tech)}
-.spark{display:grid;grid-template-columns:170px minmax(0,1fr) 44px;align-items:center;gap:12px;padding:9px 0;border-top:1px solid var(--line)}
-.spark:first-of-type{border-top:0}
-.spark .bars{display:flex;align-items:flex-end;gap:3px;height:34px}
-.spark .bars i{flex:1;background:var(--c);min-height:2px;opacity:.85}
-.spark .bars i.z{background:var(--line);opacity:1}
-.spark b{font:600 14px/1.3 ${SANS};display:flex;align-items:center;gap:8px}
-.spark b i{width:8px;height:8px;background:var(--c);flex:none}
-.spark span{text-align:right;color:var(--dim);font:500 13px/1 ${SANS}}
-.axis{display:flex;justify-content:space-between;color:var(--dim);font:400 12px/1.4 ${SANS};margin:2px 56px 0 182px}
 .login{max-width:380px}
+/* Trends: the name of the week beside a table of names set like stock prices, then a small
+   chart per section, all in ink. */
+.tr-page{margin-top:22px}
+.tr-page~section .sec-h{border-top:0}
+.tr-page~section .sec-h small{margin-left:0}
+.tr-page+section,.tr-page~section{margin-top:44px}
+.tr-top{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr)}
+.tr-top.solo{grid-template-columns:minmax(0,1fr)}
+.tr-lead{padding-right:28px;border-right:1px solid var(--line)}
+.tr-names{padding-left:28px}
+.tr-top.solo .tr-names{padding-left:0}
+.tr-lead h2{margin:6px 0 0;padding:0;border:0;font:900 clamp(44px,7vw,84px)/1 ${DISPLAY};letter-spacing:-.025em;color:var(--ink);overflow-wrap:anywhere}
+.tr-lead .deck{margin:14px 0 0;padding-bottom:16px;border-bottom:3px double var(--rule);font:italic 400 20px/1.4 ${SERIF};color:var(--muted);text-wrap:balance}
+.tr-lead ul{margin:0;padding:0;list-style:none}
+.tr-lead li{padding:12px 0;border-bottom:1px solid var(--line);font:600 18px/1.28 ${SERIF};text-wrap:pretty}
+.tr-lead li:last-child{border-bottom:0;padding-bottom:0}
+.tr-lead a:hover,.tr-quotes a:hover{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px}
+.tr-names h2{margin:0;padding:6px 0 7px;border:0;border-top:3px solid var(--rule);border-bottom:1px solid var(--rule);font:700 12px/1.4 ${SANS};letter-spacing:.1em;text-transform:uppercase;text-align:center}
+.tr-quotes{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums lining-nums}
+.tr-quotes th,.tr-quotes td{padding:6px 0;border-bottom:1px solid var(--line);text-align:right;font:400 16px/1.35 ${SERIF}}
+.tr-quotes thead th{padding:7px 0 5px;border-bottom-color:var(--rule);font:500 10.5px/1.3 ${SANS};letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.tr-quotes th:first-child{text-align:left}
+.tr-quotes tbody th{font-weight:700}
+.tr-quotes td+td{color:var(--muted)}
+.tr-quotes td b{color:var(--fg)}
+.tr-note{margin:10px 0 0;font:italic 400 13px/1.45 ${SERIF};color:var(--muted)}
+.tr-charts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:26px 36px}
+.tr-chart{position:relative;display:flex;flex-direction:column}
+.tr-chart:not(:nth-child(4n+1))::before{content:"";position:absolute;inset:0 auto 0 -18px;border-left:1px solid var(--line)}
+.tr-chart h3{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin:0 0 10px;font:700 16px/1.25 ${SERIF}}
+.tr-chart h3 b{font:900 24px/1 ${DISPLAY};font-variant-numeric:lining-nums}
+.tr-chart .bars{margin-top:auto;display:flex;align-items:flex-end;gap:2px;height:72px;border-bottom:1px solid var(--rule)}
+.tr-chart .bars i{flex:1;background:var(--fg)}
+.tr-chart figcaption{display:flex;justify-content:space-between;margin-top:5px;font:400 11px/1.4 ${SANS};color:var(--muted)}
+.tr-ledger{margin:0;padding:0;list-style:none;columns:2;column-gap:40px;column-rule:1px solid var(--line)}
+.tr-ledger li{display:flex;align-items:baseline;gap:8px;padding:5px 0;break-inside:avoid;font:400 17px/1.35 ${SERIF};font-variant-numeric:tabular-nums lining-nums}
+.tr-ledger i{flex:1;border-bottom:1px dotted var(--dim)}
+.tr-ledger em{width:44px;text-align:right;color:var(--muted)}
+@media (max-width:900px){
+  .tr-charts{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .tr-chart:nth-child(odd)::before{content:none}
+  .tr-chart:nth-child(even)::before{content:"";position:absolute;inset:0 auto 0 -18px;border-left:1px solid var(--line)}
+}
+@media (max-width:700px){
+  .tr-top{grid-template-columns:minmax(0,1fr)}
+  .tr-lead{padding:0 0 22px;border-right:0}
+  .tr-names{padding-left:0}
+  .tr-ledger{columns:1}
+  .tr-charts{gap:24px 28px}
+  .tr-chart:nth-child(even)::before{left:-14px}
+}
 .login input{width:100%;font:400 18px/1.3 ${SERIF};padding:10px 0;border:0;border-bottom:2px solid var(--rule);background:transparent;color:var(--fg);border-radius:0}
 .login input:focus{outline:none}
 .note{color:var(--dim);font:400 13px/1.5 ${SANS}}
@@ -407,8 +443,6 @@ h2 small{color:var(--dim);font-weight:500;font-size:12px;margin-left:6px;letter-
   .posts{columns:1}
   .repos{background:none}
   .intro h1{font-size:32px}
-  .spark{grid-template-columns:100px minmax(0,1fr) 34px;gap:8px}
-  .axis{margin:2px 42px 0 108px}
   .thumb{width:84px}
 }
 
@@ -917,37 +951,59 @@ export function renderSearch(q: string, rows: StoryRow[], view: View): string {
 }
 
 export function renderTrends(tr: Trends, reads: { topic: string; n: number }[] | null, view: View): string {
+  const [from, to] = [tr.days[0], tr.days[tr.days.length - 1]].map((d) => esc(shortDate(d)));
+  const find = (name: string) => `/search?q=${encodeURIComponent(name)}`;
+  const usual = (n: Name) => Math.round(n.before);
+  const past = tr.weeks === 1 ? "the week before" : "an average week";
+  const change = (n: Name) => {
+    const d = n.week - usual(n);
+    return d > 0 ? `<b>▲ ${d}</b>` : d < 0 ? `▼ ${-d}` : `<span aria-label="no change">–</span>`;
+  };
+
+  const leadBox = tr.lead
+    ? `<article class="tr-lead"><div class="kick">Name of the week</div>
+<h2><a href="${find(tr.lead.name)}">${esc(tr.lead.name)}</a></h2>
+<p class="deck">In ${tr.lead.week} headlines this week, against ${usual(tr.lead)} in ${past}.</p>
+<ul>${tr.lead.latest.map((s) => `<li><a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.title)}</a></li>`).join("")}</ul></article>`
+    : "";
+  const quotes = tr.names.length
+    ? `<table class="tr-quotes"><thead><tr><th scope="col">Name</th><th scope="col">This week</th>${
+        tr.weeks ? `<th scope="col">${tr.weeks === 1 ? "Last" : "Usual"}</th><th scope="col">Change</th>` : ""
+      }</tr></thead><tbody>${tr.names
+        .map(
+          (n) =>
+            `<tr><th scope="row"><a href="${find(n.name)}">${esc(n.name)}</a></th><td>${n.week}</td>${tr.weeks ? `<td>${usual(n)}</td><td>${change(n)}</td>` : ""}</tr>`,
+        )
+        .join("")}</tbody></table><p class="tr-note">Headlines that carry the name, counted when at least two sources ran it. Posts and repos are left out.</p>`
+    : `<p class="tr-note">No name has been in enough headlines this week.</p>`;
+
   const max = Math.max(1, ...tr.perTopic.flatMap((p) => p.counts));
-  const sparks = tr.perTopic
+  const charts = tr.perTopic
     .map(
       (p) =>
-        `<div class="spark t-${p.topic}"><b><i></i>${esc(p.label)}</b><div class="bars" role="img" aria-label="${esc(p.label)}: ${p.counts.join(", ")} stories per day">${p.counts
-          .map((n, i) => `<i${n ? "" : ` class="z"`} style="height:${Math.max(6, Math.round((n / max) * 100))}%" title="${esc(shortDate(tr.days[i]))}: ${n}"></i>`)
-          .join("")}</div><span>${p.total}</span></div>`,
+        `<figure class="tr-chart"><h3>${esc(p.label)}<b>${p.total}</b></h3><div class="bars" role="img" aria-label="${esc(p.label)}: ${p.counts.join(", ")} stories per day">${p.counts
+          .map((n, i) => `<i style="height:${n ? Math.max(4, Math.round((n / max) * 100)) : 0}%" title="${esc(shortDate(tr.days[i]))}: ${n}"></i>`)
+          .join("")}</div><figcaption><span>${from}</span><span>${to}</span></figcaption></figure>`,
     )
     .join("");
-  const terms = tr.terms.length
-    ? `<ul class="tags">${tr.terms
-        .map((t) => `<li style="padding:0;border:0"><a href="/search?q=${encodeURIComponent(t.term)}">${esc(t.term)}<small>${t.week}${tr.rising ? ` vs ${(t.before / 3).toFixed(1)}` : ""}</small></a></li>`)
-        .join("")}</ul>`
-    : `<p class="note">Not enough stories yet.</p>`;
+
   const total = reads?.reduce((a, r) => a + r.n, 0) ?? 0;
   const mine =
     view.signedIn && reads
-      ? `<section><h2>What you opened <small>last 30 days</small></h2><div class="panel">${
+      ? `<section><h2 class="sec-h">What you opened<small>Last 30 days</small></h2>${
           total
-            ? reads
+            ? `<ol class="tr-ledger">${reads
                 .map(
                   (r) =>
-                    `<div class="t-${esc(r.topic)}" style="margin-bottom:10px"><b style="font:600 14px/1.3 ${SANS.replace(/"/g, "'")}">${esc(topicLabel.get(r.topic) ?? r.topic)}</b> <span class="note">${r.n} · ${Math.round((r.n / total) * 100)}%</span><div class="meter"><i style="width:${(r.n / total) * 100}%;background:var(--c)"></i></div></div>`,
+                    `<li><span>${esc(topicLabel.get(r.topic) ?? r.topic)}</span><i></i><b>${r.n}</b><em>${Math.round((r.n / total) * 100)}%</em></li>`,
                 )
-                .join("")
-            : `<p>Nothing yet. Stories you open, like or save show up here.</p>`
-        }</div></section>`
+                .join("")}</ol>`
+            : `<p class="tr-note">Nothing yet. Stories you open, like or save show up here.</p>`
+        }</section>`
       : "";
-  const body = `<div class="intro"><h1>Trends</h1><p>From every edition in the archive.</p></div>
-<section><h2>${tr.rising ? "Rising this week" : "Most mentioned this week"} <small>${tr.rising ? "headlines this week vs. the weekly average before" : "headlines in the last 7 days"}</small></h2><div class="panel">${terms}</div></section>
-<section><h2>Stories per topic <small>last 14 days</small></h2><div class="panel">${sparks}<div class="axis"><span>${esc(shortDate(tr.days[0]))}</span><span>${esc(shortDate(tr.days[tr.days.length - 1]))}</span></div></div></section>
+  const body = `<section class="tr-page"><h1 class="sec-h">Trends<small>Week ending ${to}</small></h1>
+<div class="tr-top${leadBox ? "" : " solo"}">${leadBox}<div class="tr-names"><h2>Names in the news</h2>${quotes}</div></div></section>
+<section><h2 class="sec-h">Stories by section<small>Per day, last 14 days</small></h2><div class="tr-charts">${charts}</div></section>
 ${mine}`;
   return page("news.tseku.dev · trends", body, { view, here: "/trends" });
 }
