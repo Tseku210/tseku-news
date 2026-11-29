@@ -108,10 +108,12 @@ export async function search(env: Env, q: string, limit = 60): Promise<StoryRow[
   return results;
 }
 
-export async function storiesSince(env: Env, since: string): Promise<Pick<StoryRow, "title" | "topic" | "edition" | "url">[]> {
-  const { results } = await env.DB.prepare(`SELECT title, topic, edition, url FROM stories WHERE edition >= ?1`)
+export type TrendRow = Pick<StoryRow, "title" | "topic" | "edition" | "url" | "source">;
+
+export async function storiesSince(env: Env, since: string): Promise<TrendRow[]> {
+  const { results } = await env.DB.prepare(`SELECT title, topic, edition, url, source FROM stories WHERE edition >= ?1`)
     .bind(since)
-    .all<Pick<StoryRow, "title" | "topic" | "edition" | "url">>();
+    .all<TrendRow>();
   return results;
 }
 
