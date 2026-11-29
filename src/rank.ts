@@ -1,4 +1,4 @@
-import { KNOWN, type Topic } from "./sources";
+import { KNOWN, topicOf, type Topic } from "./sources";
 import type { Item } from "./parse";
 import { words } from "./trends";
 
@@ -24,28 +24,40 @@ function points(it: Item): number {
   return m ? Number(m[1]) : 0;
 }
 
+// What the daily run found (same.ts): for a story (by URL), the other sources that ran it, and for
+// each pair of stories Clef has answered about, whether they are one story.
+export interface Cover {
+  by: Record<string, string[]>;
+  pairs: Record<string, boolean>;
+}
+export const pairOf = (a: Item, b: Item) => [a.url, b.url].sort().join(" ");
+
+// At least three shared words, and half of the shorter headline's words.
+export function sharesHeadline(a: Set<string>, b: Set<string>): boolean {
+  let shared = 0;
+  for (const w of a) if (b.has(w)) shared++;
+  return shared >= 3 && shared >= 0.5 * Math.min(a.size, b.size);
+}
+
 // Same story, different links: other sources (ids) whose headline is about the
-// same thing. From embeddings in the daily run (taste.ts, `cover`), and from
-// headline words as a fallback, so older editions get it too. The stories stay
-// separate on the page; this only says that more than one source found it worth covering.
-export function coverage(items: Item[], fromVectors: Record<string, string[]> = {}): Map<string, string[]> {
+// same thing. From the daily run, and from headline words for a pair that Clef has
+// not refused (so older editions, and today's until the run ends, get it too). The stories
+// stay separate on the page; this only says that more than one source found it worth covering.
+export function coverage(items: Item[], cover: Cover = { by: {}, pairs: {} }): Map<string, string[]> {
   const out = new Map<string, Set<string>>();
   const add = (url: string, src: string) => {
     const set = out.get(url) ?? new Set<string>();
     set.add(src);
     out.set(url, set);
   };
-  for (const [url, srcs] of Object.entries(fromVectors)) for (const s of srcs) add(url, s);
-  const news = items.filter((it) => !NOT_NEWS.has(srcById.get(it.source)?.topic ?? "tech"));
+  for (const [url, srcs] of Object.entries(cover.by)) for (const s of srcs) add(url, s);
+  const news = items.filter(isNews);
   const bags = news.map((it) => words(it.title));
   for (let i = 0; i < news.length; i++)
     for (let j = i + 1; j < news.length; j++) {
       const a = news[i], b = news[j];
       if (a.source === b.source || a.url === b.url) continue;
-      let shared = 0;
-      for (const w of bags[i]) if (bags[j].has(w)) shared++;
-      // At least three shared words, and half of the shorter headline's words.
-      if (shared >= 3 && shared >= 0.5 * Math.min(bags[i].size, bags[j].size)) {
+      if (sharesHeadline(bags[i], bags[j]) && cover.pairs[pairOf(a, b)] !== false) {
         add(a.url, b.source);
         add(b.url, a.source);
       }
@@ -62,6 +74,22 @@ export function coverage(items: Item[], fromVectors: Record<string, string[]> = 
 
 // Posts from people and trending repos are their own sections, not news.
 const NOT_NEWS = new Set<string>(["posts", "repos"]);
+export const isNews = (it: Item) => !NOT_NEWS.has(topicOf(it));
+
+// Share pictures that show nothing of the story: GitHub's generated cards, X
+// avatars, logos, and the one image a site puts on all its pages. Those have a
+// stock file name and, unlike a picture made for the article, not its slug
+// anywhere in the address. A home page's share picture is about the story.
+const CARD_HOST = /^https?:\/\/(opengraph\.githubassets\.com|pbs\.twimg\.com\/profile_images)\//;
+const STOCK_NAME = /^(og|og[-_]?image|open-?graph(-image)?|share|([a-z]+[-_])?social|meta-twitter|author)$|-default$|(^|[-_])logo([-_]|$)|[a-z]Logo$/;
+const plain = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+const lastPart = (url: string) => url.split(/[?#]/)[0].split("/").slice(3).filter(Boolean).pop() ?? "";
+
+function isShareCard(image: string, story: string): boolean {
+  if (CARD_HOST.test(image)) return true;
+  const slug = plain(lastPart(story));
+  return slug !== "" && STOCK_NAME.test(lastPart(image).replace(/\.\w+$/, "")) && !plain(image).includes(slug);
+}
 
 export function rank(items: Item[], now: number, personal?: Personalize, covered = new Map<string, string[]>()): Ranked[] {
   const pos = new Map<string, number>();
@@ -81,11 +109,12 @@ export function rank(items: Item[], now: number, personal?: Personalize, covered
         const ageH = (now - Date.parse(it.date)) / 3600_000;
         if (ageH > 36) score -= Math.min(1.5, (ageH - 36) / 48);
       }
-      if (it.image) score += 0.4;
-      const topic = src?.topic ?? "tech";
+      const image = it.image && !isShareCard(it.image, it.url) ? it.image : undefined;
+      if (image) score += 0.4;
+      const topic = topicOf(it);
       const mine = personal?.(it, topic);
       if (mine) score += mine.boost;
-      return { ...it, score, topic, why: mine?.why, related: related.length ? related : undefined };
+      return { ...it, image, score, topic, why: mine?.why, related: related.length ? related : undefined };
     })
     .sort((a, b) => b.score - a.score);
 }

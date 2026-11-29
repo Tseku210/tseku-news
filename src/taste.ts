@@ -18,7 +18,9 @@
 
 import type { Env, Edition } from "./index";
 import type { Item } from "./parse";
-import { KNOWN, SOURCES } from "./sources";
+import type { Cover } from "./rank";
+import { sameStories } from "./same";
+import { KNOWN } from "./sources";
 import { words } from "./trends";
 
 const DAY_MS = 86_400_000;
@@ -254,14 +256,12 @@ function topMean(xs: number[], k = 3): number {
 
 const fitKey = (date: string) => `fit:${date}`;
 
-const coverKey = (date: string) => `cover:${date}`;
-// Cosine similarity above which two headlines are taken to be the same story.
-const SAME_STORY = 0.8;
-const NOT_NEWS = new Set(SOURCES.filter((s) => s.topic === "posts" || s.topic === "repos").map((s) => s.id));
+const coverKey = (date: string) => `same:${date}`;
+const oldCoverKey = (date: string) => `cover:${date}`; // before Clef: only `by`
 
-// Two scores for every story in the edition, from its embedding:
+// Two scores for every story in the edition, with the help of its embedding:
 //  - cover: other sources that ran the same story under a different link (for
-//    everyone: several sources covering something means it matters);
+//    everyone: several sources covering something means it matters), see same.ts;
 //  - fit: how close it is to the stories the reader liked or saved (its nearest
 //    few) minus how close it is to the ones they hid. Saved as z-scores per URL,
 //    so the scale doesn't depend on the model.
@@ -276,16 +276,11 @@ export async function computeFit(env: Env, ed: Edition, now: number): Promise<nu
     for (const r of results) vecs.set(r.url, toVec(r.vec));
   }
 
-  const news = ed.items.filter((i) => !NOT_NEWS.has(i.source) && vecs.has(i.url));
-  const cover: Record<string, string[]> = {};
-  for (let i = 0; i < news.length; i++)
-    for (let j = i + 1; j < news.length; j++) {
-      const a = news[i], b = news[j];
-      if (a.source === b.source || a.url === b.url) continue;
-      if (cos(vecs.get(a.url)!, vecs.get(b.url)!) < SAME_STORY) continue;
-      (cover[a.url] ??= []).includes(b.source) || cover[a.url].push(b.source);
-      (cover[b.url] ??= []).includes(a.source) || cover[b.url].push(a.source);
-    }
+  const similarity = (a: Item, b: Item) => {
+    const x = vecs.get(a.url), y = vecs.get(b.url);
+    return x && y ? cos(x, y) : 0;
+  };
+  const cover = await sameStories(env, ed.items, similarity, (await getCover(env, ed.date)).pairs);
   await env.NEWS.put(coverKey(ed.date), JSON.stringify(cover), { expirationTtl: 100 * 86_400 });
 
   const { results: marked } = await env.DB.prepare(
@@ -318,11 +313,12 @@ export async function computeFit(env: Env, ed: Edition, now: number): Promise<nu
   return raw.size;
 }
 
-export async function getCover(env: Env, date: string): Promise<Record<string, string[]>> {
+export async function getCover(env: Env, date: string): Promise<Cover> {
   try {
-    return (await env.NEWS.get<Record<string, string[]>>(coverKey(date), "json")) ?? {};
+    const cover = await env.NEWS.get<Cover>(coverKey(date), "json");
+    return cover ?? { by: (await env.NEWS.get<Cover["by"]>(oldCoverKey(date), "json")) ?? {}, pairs: {} };
   } catch {
-    return {};
+    return { by: {}, pairs: {} };
   }
 }
 

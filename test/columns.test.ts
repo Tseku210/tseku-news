@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { columns, lines, GUTTER, PAGE_W } from "../src/columns";
-import { renderEdition } from "../src/render";
+import { renderEdition, renderFeed } from "../src/render";
 import type { Item } from "../src/parse";
 import { SOURCES } from "../src/sources";
 
@@ -69,6 +69,101 @@ describe("renderEdition", () => {
     const ed = onFront();
     const html = renderEdition(ed, [ed.date], true, { signedIn: false, all: true });
     expect(html).not.toContain('<section id="startups"');
+  });
+
+  // Enough stories of one section for a lead, full stories and briefs, each with its own thread line.
+  describe("a thread line", () => {
+    const THREAD = `Many say <img src=x onerror=alert(1)> & "it" isn't faster`;
+    const ESCAPED = "Many say &lt;img src=x onerror=alert(1)&gt; &amp; &quot;it&quot; isn&#39;t faster";
+    const src = SOURCES.find((s) => s.topic === "tech")!.id;
+    const edition = (n: number, over: (i: number) => Partial<Item>) => ({
+      date: "2026-11-29",
+      generatedAt: "2026-11-28T23:00:00Z",
+      report: {},
+      items: Array.from({ length: n }, (_, i): Item => ({ title: `Tech story ${i} happened`, url: `https://example.com/${i}`, source: src, ...over(i) })),
+    });
+    const show = (ed: ReturnType<typeof edition>) => renderEdition(ed, [ed.date], true, { signedIn: false, all: true });
+    const articles = (html: string) =>
+      [...html.matchAll(/<article class="([^"]*)"([^>]*)>([\s\S]*?)<\/article>/g)].map(([, cls, attrs, inner]) => ({ brief: / ?\bbrief\b/.test(cls), cls, attrs, inner }));
+
+    it("is shown, escaped, after the summary of leads and full stories but not of briefs", () => {
+      const ed = edition(20, (i) => ({ brief: "Acme did a thing. ".repeat(8).trim(), thread: `${THREAD} ${i}` }));
+      const html = show(ed);
+      expect(html).not.toContain("<img src=x");
+      const all = articles(html);
+      const [short, full] = [all.filter((a) => a.brief), all.filter((a) => !a.brief)];
+      expect(short.length).toBeGreaterThan(3);
+      expect(full.filter((a) => / lead /.test(a.cls)).length).toBe(2);
+      for (const a of full) expect(a.inner).toMatch(new RegExp(`Acme did a thing\\.<span class="thread"><b>From the thread</b> ${ESCAPED.replace(/[()]/g, "\\$&")} \\d+</span></p>`));
+      for (const a of short) expect(a.inner).not.toContain("Many say");
+      expect(renderFeed(ed, "https://news.tseku.dev")).not.toContain("Many say");
+    });
+
+    it("is shown on its own for a story without a summary", () => {
+      const html = show(edition(1, () => ({ thread: THREAD })));
+      expect(html).toMatch(/<p[^>]*><span class="thread"><b>From the thread<\/b> Many say/);
+      expect(show(edition(1, () => ({})))).not.toContain("From the thread");
+    });
+
+    const LONG = "Many say that it is not faster on the machines they have. ".repeat(4).trim();
+
+    const lead = (over: Partial<Item>) => {
+      const html = show(edition(1, () => ({ image: "https://example.com/p.png", ...over })));
+      const [, pic, h, a] = /--pic:([\d.]+);--h:(\d+);--a:([\d.]+)fr/.exec(html)!;
+      return { pic: Number(pic), h: Number(h), a: Number(a) };
+    };
+
+    it("widens the lead's picture to match the taller text", () => {
+      const it = { title: "word ".repeat(9).trim(), brief: "Acme did a thing. ".repeat(6) };
+      expect(lead({ ...it, thread: LONG }).pic).toBeGreaterThan(lead(it).pic);
+    });
+
+    it("leaves less room for a lead's headline beside it", () => {
+      const it = { title: "word ".repeat(11).trim(), brief: "Acme did a thing. ".repeat(6) };
+      expect(lead({ ...it, thread: LONG }).a).toBeLessThan(lead(it).a);
+    });
+
+    it("fills a lead with little summary, so its headline isn't set larger", () => {
+      for (let n = 5; n <= 20; n++) {
+        const it = { title: "word ".repeat(n).trim(), brief: "Acme did a thing." };
+        expect(lead({ ...it, thread: "Many say that it is not faster on the machines they have, and one found it slower." }).h, `${n} words`).toBe(54);
+      }
+      expect(lead({ title: "word ".repeat(9).trim(), brief: "Acme did a thing." }).h).toBeGreaterThan(54);
+    });
+
+    // A full story is the second one: the first is the lead.
+    const second = (over: Partial<Item>) => articles(show(edition(2, () => over)))[1].cls;
+
+    it("gives a story without a summary room for its text", () => {
+      expect(second({})).toContain("bare");
+      expect(second({ thread: LONG })).not.toContain("bare");
+    });
+
+    it("counts when the source is put under the shorter side of a strip", () => {
+      const title = "A headline that goes on ".repeat(6).trim();
+      expect(second({ title, brief: "Acme did a thing, in short." })).toContain("foot-r");
+      expect(second({ title, brief: "Acme did a thing, in short.", thread: LONG.repeat(2) })).not.toContain("foot-r");
+    });
+
+    it("counts in a column's height, so the columns still end level", () => {
+      for (const withThread of [[2, 3, 4], [3, 6], [5], [4, 5, 6, 7], [2, 8]]) {
+        const ed = edition(10, (i) => ({ brief: "Acme did a thing. ".repeat(5).trim(), thread: withThread.includes(i) ? LONG.repeat(2) : undefined }));
+        // The section after the front page, which takes the first two.
+        const html = show(ed);
+        const [, frs, cols] = /<section id="tech"[\s\S]*?<div class="cols" style="--cols:([^"]*)">([\s\S]*?)<\/section>/.exec(html)!;
+        const fr = [...frs.matchAll(/([\d.]+)fr\)/g)].map((m) => Number(m[1]));
+        const total = fr.reduce((a, b) => a + b, 0);
+        const ends = cols.split('<div class="col">').slice(1).map((col, k) => {
+          const w = ((PAGE_W - GUTTER * (fr.length - 1)) * fr[k]) / total;
+          const list = articles(col);
+          const tall = list.map(({ inner }) => 100 + [/<p>([^<]*)/, /<\/b>([^<]*)/].reduce((h, re) => h + lines(re.exec(inner)?.[1] ?? "", 15, w) * 21.75, 0));
+          return { tall: tall.reduce((a, b) => a + b, 0), n: list.length };
+        });
+        const longest = Math.max(...ends.map((e) => e.tall));
+        // What a story can be stretched by without it showing, and as much again where it must.
+        for (const e of ends) expect((longest - e.tall) / e.n, `threads on ${withThread}`).toBeLessThanOrEqual(40);
+      }
+    });
   });
 
   it("offers like, save and hide once for a story that is listed again in its section", () => {

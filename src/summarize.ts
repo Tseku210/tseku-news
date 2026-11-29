@@ -7,9 +7,8 @@ import type { Env } from "./index";
 import type { Item } from "./parse";
 import { SOURCES } from "./sources";
 
-// Non-reasoning, multilingual, cheap: ~150 stories a day is roughly 4k neurons,
-// inside the Workers Paid daily allowance.
-export const MODEL = "@cf/meta/llama-4-scout-17b-16e-instruct";
+// Multilingual and cheap: ~150 stories a day is roughly 1,100 neurons, inside the 10,000 free ones.
+export const MODEL = "@cf/google/gemma-4-26b-a4b-it";
 const MAX_PER_RUN = 200;
 const CONCURRENCY = 4;
 const MAX_CHARS = 260;
@@ -22,6 +21,7 @@ const SYSTEM =
   "Summarise the story in one or two short sentences (at most 35 words): what happened and why it matters. " +
   "Use only facts from the text given. Write in the same language as the article. " +
   "No preamble, no quotes around it, no hashtags, and don't repeat the headline word for word. " +
+  "Use plain words, and name whoever did it when the text does. Don't write allowing, enabling, significant, showcasing or highlighting. " +
   "If the text is too thin to say more than the headline, reply with just: SKIP";
 
 // Cached summaries for these URLs.
@@ -106,15 +106,23 @@ async function summarize(env: Env, it: Item, page?: string): Promise<string | un
   // Without any text beyond the headline the model would only invent things.
   if (!it.summary && !page) return undefined;
 
-  const res = (await env.AI!.run(MODEL as keyof AiModels, {
-    messages: [
-      { role: "system", content: SYSTEM },
-      { role: "user", content: parts.join("\n\n") },
-    ],
-    max_tokens: 120,
-    temperature: 0.2,
-  } as never)) as unknown;
-  return tidy(outputText(res), it.title);
+  const reply = await ask(env, [
+    { role: "system", content: SYSTEM },
+    { role: "user", content: parts.join("\n\n") },
+  ]);
+  return tidy(reply, it.title);
+}
+
+export interface Message {
+  role: "system" | "user" | "assistant";
+  content: string;
+}
+
+// The model's reply to a short conversation. Left to think first, the model spends all its tokens
+// on that and the reply is empty.
+export async function ask(env: Env, messages: Message[]): Promise<string> {
+  const input = { messages, max_tokens: 120, temperature: 0.2, chat_template_kwargs: { enable_thinking: false } };
+  return outputText(await env.AI!.run(MODEL as keyof AiModels, input as never));
 }
 
 function outputText(res: unknown): string {

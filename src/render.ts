@@ -1,8 +1,8 @@
-import { KNOWN, SOURCES, TOPICS } from "./sources";
+import { KNOWN, SOURCES, TOPICS, topicOf } from "./sources";
 import { columns, ems, lines, rows, GUTTER, PAGE_W } from "./columns";
 import type { Item } from "./parse";
 import type { Edition } from "./index";
-import { coverage, important, rank, topPicks, type Personalize, type Ranked } from "./rank";
+import { coverage, important, rank, topPicks, type Cover, type Personalize, type Ranked } from "./rank";
 import type { Mark, SignalStats, StoryRow } from "./db";
 import type { Name, Trends } from "./trends";
 
@@ -12,7 +12,7 @@ export interface View {
   signedIn: boolean;
   marks?: Map<string, Mark>;
   personal?: Personalize; // the reader's own ranking (taste.ts); never set for visitors
-  cover?: Record<string, string[]>; // same story at other sources, from the daily run (taste.ts)
+  cover?: Cover; // same story at other sources, from the daily run (same.ts)
   all?: boolean; // ?all: show the stories left out as filler too
   attention?: { name: string; note: string }[]; // sources to look at (health.ts); signed-in, latest edition only
 }
@@ -73,6 +73,7 @@ const SANS = `"Libre Franklin","Franklin Gothic Medium","Helvetica Neue",Arial,s
 // Motion curves for the nameplate ink-in, the only motion on the site.
 const EASE_INK = "cubic-bezier(.2,.7,.2,1)";
 const EASE_RULE = "cubic-bezier(.6,0,.2,1)";
+const THREAD_GAP = 0.3; // the space above a thread line, in ems
 
 // A brief across the page: headline and source beside the summary, or the source beside the headline.
 const BRIEF_ROW = `display:grid;grid-template:"h p" auto "foot p" 1fr/minmax(0,1fr) minmax(0,1fr);column-gap:28px;row-gap:5px`;
@@ -137,6 +138,8 @@ a{color:inherit;text-decoration:none}
 @media (hover:hover){.story:hover h3 a,.story:hover h4 a{background-size:100% 1px}}
 .story h3 a:focus-visible,.story h4 a:focus-visible{background-size:100% 1px}
 .story p{margin:7px 0 0;font-size:15px;line-height:1.45;color:var(--muted);overflow-wrap:break-word;text-align:left;text-wrap:pretty;-webkit-hyphens:auto;hyphens:auto}
+.thread{display:block;margin-top:${THREAD_GAP}em}
+.thread b{font:700 .7em/1 ${SANS};text-transform:uppercase;letter-spacing:.09em}
 .meta{font:italic 400 12.5px/1.45 ${SERIF};color:var(--dim);overflow-wrap:anywhere}
 .meta a{position:relative;z-index:2;color:var(--muted);text-decoration:underline;text-underline-offset:2px}
 .meta .rt{color:var(--muted)}
@@ -177,8 +180,8 @@ figcaption{margin-top:6px;font:400 11px/1.4 ${SANS};color:var(--dim);text-align:
 .lead-text>.hd{grid-area:hd}
 .lead-text>.foot{grid-area:foot}
 .lead.no-pic .lead-text>p{grid-area:p;display:flow-root;margin-top:0;font-size:18px}
-/* Drop cap on the opening paragraph of a lead. */
-.lead .lead-text>p::first-letter{float:left;font:900 4.1em/.8 ${DISPLAY};margin:.06em .08em -.05em 0;color:var(--ink)}
+/* Drop cap on the opening paragraph of a lead, unless all it has is the thread line. */
+.lead .lead-text>p:not(.only-thread)::first-letter{float:left;font:900 4.1em/.8 ${DISPLAY};margin:.06em .08em -.05em 0;color:var(--ink)}
 .lead .foot{flex-wrap:wrap;justify-content:flex-start;gap:2px 16px;margin-top:12px}
 .lead .foot .meta{flex:0 1 auto;min-width:min-content}
 .lead .foot .acts{margin-left:auto}
@@ -659,10 +662,25 @@ const headline = (it: Ranked, tag: "h3" | "h4") =>
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 3).replace(/\s+\S*$/, "")}…` : s);
 // AI summaries are short and shown in full; a feed excerpt (the fallback) is cut short.
 const summaryText = (it: Ranked) => it.brief ?? clip(it.summary ?? "", 240);
+// The paragraph of a lead or full story: the summary, then a line from its thread.
+const THREAD = "From the thread";
 const summary = (it: Ranked) => {
   const text = summaryText(it);
-  return text ? `<p>${esc(text)}</p>` : "";
+  const thread = it.thread ? `<span class="thread"><b>${THREAD}</b> ${esc(it.thread)}</span>` : "";
+  return text || thread ? `<p${text ? "" : ` class="only-thread"`}>${esc(text)}${thread}</p>` : "";
 };
+
+// How long that paragraph is, and about how tall when set at this size and width; `cap` is the
+// width in ems that a drop cap takes.
+function bodyText(it: Ranked): { chars: number; height: (size: number, line: number, width: number, cap?: number) => number } {
+  const texts = [summaryText(it), it.thread ? `${THREAD} ${it.thread}` : ""].filter(Boolean);
+  const [first = 0, ...rest] = texts.map(ems);
+  return {
+    chars: texts.join(" ").length,
+    height: (size, line, width, cap = 0) =>
+      rows(first + cap, size, width) * line + rest.reduce((h, t) => h + size * THREAD_GAP + rows(t, size, width) * line, 0),
+  };
+}
 
 // How to set a lead with a picture: the headline's size, and the picture's share of the page
 // width, at which a 1200x630 picture, the usual size, is about as tall as the text beside it and
@@ -671,14 +689,14 @@ const FRONT_H = [54, 64, 76];
 const SHORT_H = 20; // a headline this short is set larger
 function fitLead(it: Ranked, sizes: number[], p: number): { share: number; h: number } {
   let best = { share: 0.5, h: sizes[0], off: Infinity };
-  const text = summaryText(it);
-  for (const h of text.length < LEAD_TEXT || it.title.length < SHORT_H ? sizes : sizes.slice(0, 1))
+  const text = bodyText(it);
+  for (const h of text.chars < LEAD_TEXT || it.title.length < SHORT_H ? sizes : sizes.slice(0, 1))
     for (let share = 0.18; share < 0.63; share += 0.02) {
       const col = PAGE_W * (1 - share) - 28;
       // A headline's lines break at words, so count them a little wider than they are.
       const rows = lines(it.title, h * 1.08, col);
-      const tall = 53 + rows * h * 1.06 + (text ? 14 + lines(text, p, col) * p * 1.5 : 0);
-      const ragged = text && it.title.length >= SHORT_H ? 0 : col - (it.title.length * h * 0.43) / rows;
+      const tall = 53 + rows * h * 1.06 + (text.chars ? 14 + text.height(p, p * 1.5, col) : 0);
+      const ragged = text.chars && it.title.length >= SHORT_H ? 0 : col - (it.title.length * h * 0.43) / rows;
       const off = Math.abs(tall - (PAGE_W * share * 630) / 1200 - 21) + Math.max(0, ragged) * 0.3;
       if (off < best.off) best = { share: Math.round(share * 100) / 100, h, off };
     }
@@ -690,11 +708,11 @@ function fitLead(it: Ranked, sizes: number[], p: number): { share: number; h: nu
 function split(it: Ranked, width: number, size: number, p: number, side?: boolean): { a: number; footR: boolean } {
   let best = { a: 1, footR: side ?? false, off: Infinity };
   const head = ems(it.title) * 1.08;
-  const text = ems(summaryText(it)) + 4; // the drop cap takes about four ems
+  const text = bodyText(it);
   for (let share = 0.4; share < 0.67; share += 0.02) {
     const w = (width - 28) * share;
     const left = 19 + rows(head, size, w) * size * 1.06;
-    const right = Math.max(3, rows(text, p, width - 28 - w)) * p * 1.5;
+    const right = Math.max(3 * p * 1.5, text.height(p, p * 1.5, width - 28 - w, 4)); // a drop cap is three lines tall
     const off = Math.abs(Math.abs(left - right) - 31) + Math.abs(share - 0.5) * 10;
     if (off < best.off && (side ?? left > right) === left > right) best = { a: Math.round((share / (1 - share)) * 100) / 100, footR: left > right, off };
   }
@@ -726,10 +744,10 @@ function lead(it: Ranked, showTopic: boolean, view: View, jumpTo?: { id: string;
 function story(it: Ranked, o: { pic?: "top" | "thumb" | "none"; showTopic?: boolean }, view: View): string {
   const m = markAttrs(it, view);
   const p = it.image ? (o.pic ?? "none") : "none";
-  const text = summaryText(it);
+  const text = bodyText(it);
   const half = PAGE_W / 2 - 14;
   const picHtml = p === "top" ? pic(it) : p === "thumb" ? pic(it, false, " thumb") : "";
-  return `<article class="story t-${it.topic}${p === "top" ? " pic-top has-pic" : ""}${!text ? " bare" : lines(it.title, 20, half) * 24 + 13 > lines(text, 16, half) * 23.2 ? " foot-r" : ""}${m.cls}"${m.data}>${picHtml}<div class="hd">${kicker(it, o.showTopic ?? false)}${headline(it, "h3")}</div>${summary(it)}
+  return `<article class="story t-${it.topic}${p === "top" ? " pic-top has-pic" : ""}${!text.chars ? " bare" : lines(it.title, 20, half) * 24 + 13 > text.height(16, 23.2, half) ? " foot-r" : ""}${m.cls}"${m.data}>${picHtml}<div class="hd">${kicker(it, o.showTopic ?? false)}${headline(it, "h3")}</div>${summary(it)}
 <div class="foot">${meta(it)}${acts(it, view)}</div></article>`;
 }
 
@@ -751,14 +769,14 @@ function storyBlock(it: Ranked, o: { pic?: "top" | "thumb" | "none"; showTopic?:
   const pic = it.image ? o.pic : "none";
   const size = pic === "top" ? 23 : 20;
   const head = ems(it.title);
-  const text = ems(summaryText(it));
+  const text = bodyText(it);
   const foot = footEms(it);
   return {
     html: story(it, o, view),
     give: pic === "top" ? PIC_GIVE : TEXT_GIVE,
     height: (w) => {
       const title = 20 + rows(head, size, pic === "thumb" ? w - 110 : w) * size * 1.2;
-      const body = text ? 7 + rows(text, 15, w) * 21.75 : 0;
+      const body = text.chars ? 7 + text.height(15, 21.75, w) : 0;
       return (pic === "top" ? (w * 630) / 1200 + 10 : 0) + Math.max(title + body, pic === "thumb" ? 104 : 0) + 9 + 18 * rows(foot, 12.5, w - (view.signedIn ? ACTS : 0)) + RULE;
     },
   };
@@ -1101,7 +1119,7 @@ export function renderFeed(ed: Edition | null, origin: string): string {
       const src = srcById.get(it.source);
       return `<item><title>${esc(it.title)}</title><link>${esc(it.url)}</link><guid isPermaLink="false">${esc(it.url)}</guid>${
         it.date ? `<pubDate>${new Date(it.date).toUTCString()}</pubDate>` : ""
-      }<category>${esc(src?.topic ?? "tech")}</category><description>${esc([src?.name, it.brief ?? it.summary].filter(Boolean).join(" — "))}</description></item>`;
+      }<category>${esc(topicOf(it))}</category><description>${esc([src?.name, it.brief ?? it.summary].filter(Boolean).join(" — "))}</description></item>`;
     })
     .join("");
   return `<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>news.tseku.dev</title><link>${esc(origin)}/</link><description>Daily brief: technology, AI, software development, startups and Mongolia.</description>${

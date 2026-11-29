@@ -2,9 +2,7 @@
 // reader did with each one (read, like, save, hide). Editions themselves stay in KV.
 
 import type { Env, Edition } from "./index";
-import { KNOWN, type Topic } from "./sources";
-
-const topicOf = new Map(KNOWN.map((s) => [s.id, s.topic]));
+import { topicOf, type Topic } from "./sources";
 
 export type MarkKind = "read" | "like" | "save" | "hide";
 const COLUMN: Record<MarkKind, string> = { read: "read_at", like: "liked_at", save: "saved_at", hide: "hidden_at" };
@@ -26,24 +24,27 @@ export interface StoryRow {
   image: string | null;
 }
 
-// Copy an edition's stories into D1. Safe to run again: existing rows are kept.
+// Copy an edition's stories into D1. Safe to run again: existing rows are kept, and only
+// take the section a story has been given since.
 export async function indexEdition(env: Env, ed: Edition): Promise<void> {
   const stmt = env.DB.prepare(
-    "INSERT OR IGNORE INTO stories (url, title, summary, source, topic, edition, image) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+    `INSERT INTO stories (url, title, summary, source, topic, edition, image) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+     ON CONFLICT(url) DO UPDATE SET topic = excluded.topic WHERE ?8`,
   );
   const rows = ed.items.map((it) =>
-    stmt.bind(it.url, it.title, it.summary ?? null, it.source, topicOf.get(it.source) ?? "tech", ed.date, it.image ?? null),
+    stmt.bind(it.url, it.title, it.summary ?? null, it.source, topicOf(it), ed.date, it.image ?? null, it.topic ? 1 : 0),
   );
   for (let i = 0; i < rows.length; i += 50) await env.DB.batch(rows.slice(i, i + 50));
 }
 
-// Index an edition once. A KV flag (the item count) remembers it so page views
-// don't redo the work; an edition that grew is indexed again.
+// Index an edition once. A KV flag (how many items, and the sections some were given)
+// remembers it so page views don't redo the work; an edition that changed is indexed again.
 export async function ensureIndexed(env: Env, ed: Edition): Promise<void> {
   const key = `idx:${ed.date}`;
-  if ((await env.NEWS.get(key)) === String(ed.items.length)) return;
+  const state = [ed.items.length, ...ed.items.flatMap((it) => it.topic ?? [])].join();
+  if ((await env.NEWS.get(key)) === state) return;
   await indexEdition(env, ed);
-  await env.NEWS.put(key, String(ed.items.length), { expirationTtl: 200 * 86_400 });
+  await env.NEWS.put(key, state, { expirationTtl: 200 * 86_400 });
 }
 
 // Index every archived edition that isn't in D1 yet (editions from before D1).
