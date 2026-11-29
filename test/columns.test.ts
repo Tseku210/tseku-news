@@ -45,4 +45,35 @@ describe("renderEdition", () => {
         for (const it of items) expect(html.split(`>${it.title}</a></h`).length - 1, `${it.title} of ${n}`).toBe(1);
       }
   });
+
+  // Three stories of one section, few enough that the front page takes them all.
+  const onFront = () => {
+    const src = SOURCES.filter((s) => s.topic === "mongolia").slice(0, 2).map((s) => s.id);
+    const items: Item[] = [0, 1, 2].map((i) => ({ title: `Mongolia ${i} happened`, url: `https://example.mn/${i}`, source: src[i % 2], image: "https://example.mn/p.png" }));
+    return { date: "2026-11-29", generatedAt: "2026-11-28T23:00:00Z", items, report: {} };
+  };
+  const menu = (html: string) => [...html.matchAll(/<a href="#(\w+)">[^<]*<small>(\d+)<\/small>/g)].map((m) => `${m[1]} ${m[2]}`);
+
+  it("keeps a section, and its link in the menu, when all its stories are on the front page", () => {
+    const ed = onFront();
+    const html = renderEdition(ed, [ed.date], true, { signedIn: false, all: true });
+    expect(menu(html)).toEqual(["mongolia 3"]);
+    const section = html.slice(html.indexOf('<section id="mongolia"'));
+    expect(section).toContain("On the front page");
+    for (const it of ed.items) expect(section.split(`href="${it.url}"`).length - 1, it.title).toBe(1);
+    // Nothing more to turn to, so the lead doesn't send the reader there.
+    expect(html).not.toContain("More Mongolia");
+  });
+
+  it("leaves a section out when it has no stories, and its menu link with it", () => {
+    const ed = onFront();
+    const html = renderEdition(ed, [ed.date], true, { signedIn: false, all: true });
+    expect(html).not.toContain('<section id="startups"');
+  });
+
+  it("offers like, save and hide once for a story that is listed again in its section", () => {
+    const ed = onFront();
+    const html = renderEdition(ed, [ed.date], true, { signedIn: true, all: true });
+    expect(html.split('data-k="hide"').length - 1).toBe(ed.items.length);
+  });
 });

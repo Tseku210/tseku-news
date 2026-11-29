@@ -313,6 +313,7 @@ h2 small{color:var(--dim);font-weight:500;font-size:12px;margin-left:6px;letter-
 .simple li a{font-weight:600}
 .simple li a:hover{text-decoration:underline}
 .simple li span{font:500 11px/1 ${SANS};letter-spacing:.06em;margin-left:6px}
+.sec .simple li span{color:var(--muted)}
 
 /* Like / save / hide sit at the end of the source line. With a mouse they
    appear when the story is hovered or focused; a liked or saved mark always shows. */
@@ -329,7 +330,7 @@ h2 small{color:var(--dim);font-weight:500;font-size:12px;margin-left:6px;letter-
 .acts [data-k=save][aria-pressed=true]{color:var(--link)}
 .acts [aria-pressed=true] svg{fill:currentColor}
 .row>.acts{margin:0 -6px 0 0}
-.is-read h3 a,.is-read h4 a{color:var(--muted)}
+.is-read h3 a,.is-read h4 a,li.is-read>a{color:var(--muted)}
 .is-read .pic{opacity:.75}
 .undo{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 0;border-top:1px dashed var(--line);color:var(--dim);font:400 13px/1.4 ${SANS}}
 .undo button{appearance:none;border:1px solid var(--line);background:transparent;color:var(--fg);font:600 11px/1 ${SANS};text-transform:uppercase;letter-spacing:.08em;padding:7px 12px;cursor:pointer}
@@ -527,11 +528,12 @@ function tools(view: View, here: string): string {
 const SCRIPT = `<script>
 (()=>{
 const post=(url,kind,on)=>fetch('/api/mark',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({url,kind,on}),credentials:'same-origin'}).then(r=>r.ok).catch(()=>false);
-const opened=(box)=>{if(box.classList.contains('is-read'))return;box.classList.add('is-read');
+const same=(box)=>[...document.querySelectorAll('[data-u]')].filter((x)=>x.dataset.u===box.dataset.u);
+const opened=(box)=>{if(box.classList.contains('is-read'))return;same(box).forEach((x)=>x.classList.add('is-read'));
  fetch('/api/mark',{method:'POST',keepalive:true,headers:{'content-type':'application/json'},body:JSON.stringify({url:box.dataset.u,kind:'read',on:true}),credentials:'same-origin'}).catch(()=>{});};
 const hide=(box,b)=>{const u=document.createElement('div');
  u.className='undo';u.innerHTML='<span>Hidden.</span><button type="button">Undo</button>';
- box.after(u);box.hidden=true;u.querySelector('button').onclick=async()=>{if(await post(box.dataset.u,'hide',false)){box.hidden=false;b.setAttribute('aria-pressed','false');u.remove();}};};
+ box.after(u);same(box).forEach((x)=>{x.hidden=true;});u.querySelector('button').onclick=async()=>{if(await post(box.dataset.u,'hide',false)){same(box).forEach((x)=>{x.hidden=false;});b.setAttribute('aria-pressed','false');u.remove();}};};
 document.addEventListener('click',async(e)=>{
  const box=e.target.closest('[data-u]');if(!box)return;
  const b=e.target.closest('button[data-k]');
@@ -827,6 +829,15 @@ const FULL = 6;
 const BRIEFS = 4;
 const LEAD_TEXT = 100; // characters of summary that fill the side of a lead
 
+// A section whose stories all made the front page lists their headlines, without pictures or buttons.
+function onFront(list: Ranked[], view: View): string {
+  const items = list.map((it) => {
+    const m = markAttrs(it, view);
+    return `<li class="${m.cls.trim()}"${m.data}><a href="${esc(it.url)}" target="_blank" rel="noopener">${esc(it.title)}</a> <span>${esc(srcName(it))}</span></li>`;
+  });
+  return `<div class="simple"><p class="briefs-h">On the front page</p><ol>${items.join("")}</ol></div>`;
+}
+
 export function renderEdition(ed: Edition, dates: string[], isLatest: boolean, view: View = PUBLIC): string {
   const all = rank(ed.items, Date.parse(ed.generatedAt), view.personal, coverage(ed.items, view.cover)).filter(
     (i) => !view.marks?.get(i.url)?.hidden,
@@ -843,32 +854,30 @@ export function renderEdition(ed: Edition, dates: string[], isLatest: boolean, v
   const pictured = others.slice(0, 6).findIndex((it) => it.image);
   if (pictured > 0) others.unshift(...others.splice(pictured, 1));
   // Each topic section is a lettered section of the paper, like B and C in print; the front page is A.
-  const pages = new Map(
-    TOPICS.filter((t) => ranked.some((i) => i.topic === t.id && !topUrls.has(i.url))).map((t, i) => [t.id as string, String.fromCharCode(66 + i)]),
-  );
-  const firstPage = first && pages.get(first.topic);
+  const topics = TOPICS.map((t) => {
+    const stories = ranked.filter((i) => i.topic === t.id);
+    return { t, stories, list: stories.filter((i) => !topUrls.has(i.url)) };
+  }).filter((x) => x.stories.length);
+  const pages = new Map(topics.map(({ t }, i) => [t.id as string, String.fromCharCode(66 + i)]));
+  // The lead sends the reader on to its section only when there is more to read there.
+  const firstPage = first && topics.some((x) => x.t.id === first.topic && x.list.length) ? pages.get(first.topic) : undefined;
   const pull = pullQuote(ranked.filter((i) => i.topic === "posts").sort((a, b) => (b.date ?? "").localeCompare(a.date ?? ""))[0]);
   const front = first
     ? `<section class="front">${lead(first, true, view, firstPage ? { id: first.topic, label: first.topic === "dev" ? "software development" : shortLabel(first.topic), page: firstPage } : undefined)}${fill(others, { pic: "top", pics: 1, showTopic: true }, view, pull)}</section>`
     : "";
 
-  const topics = TOPICS.map((t) => {
-    const list = ranked.filter((i) => i.topic === t.id && !topUrls.has(i.url));
-    return { t, list, total: ranked.filter((i) => i.topic === t.id).length };
-  });
-
   const sectionLinks = topics
-    .filter((x) => x.list.length)
-    .map(({ t, total }) => `<a href="#${t.id}">${esc(t.label)}<small>${total}</small></a>`)
+    .map(({ t, stories }) => `<a href="#${t.id}">${esc(t.label)}<small>${stories.length}</small></a>`)
     .join("");
 
   const sections = topics
-    .filter((x) => x.list.length)
-    .map(({ t, list, total }) => {
+    .map(({ t, stories, list }) => {
+      const total = stories.length;
       const pg = `<span class="pg">Section ${pages.get(t.id) ?? ""}</span>`;
       if (t.id === "posts") return postsSection(list, view, pg);
       if (t.id === "repos") return reposSection(list, view, pg);
       const head2 = `<h2 class="sec-h">${esc(t.label)} <small>${total} ${total === 1 ? "story" : "stories"}</small>${pg}<a class="top" href="#">Top ↑</a></h2>`;
+      if (!list.length) return `<section id="${t.id}" class="sec t-${t.id}">${head2}${onFront(stories, view)}</section>`;
       // A short section runs as strips, without a lead.
       if (list.length <= STRIPS)
         return `<section id="${t.id}" class="sec t-${t.id}">${head2}${fill(list, { pic: "thumb", pics: 0 }, view)}</section>`;
@@ -922,7 +931,7 @@ export function renderEdition(ed: Edition, dates: string[], isLatest: boolean, v
 }
 
 // The newest post, set as a pull quote at the end of the front page.
-// It is a quotation from the Posts section, which still lists it.
+// It is a quotation from the X posts section, which still lists it.
 function pullQuote(it?: Ranked): Block | undefined {
   if (!it) return undefined;
   const text = clip(it.title, 180);
@@ -1013,7 +1022,7 @@ function reposSection(list: Ranked[], view: View, pg = ""): string {
 
 function postsSection(list: Ranked[], view: View, pg = ""): string {
   const blocks = [...list].sort((a, b) => (b.date ?? "").localeCompare(a.date ?? "")).map((it) => post(it, view));
-  return `<section id="posts" class="sec t-posts"><h2 class="sec-h">Posts${pg}<a class="top" href="#">Top ↑</a></h2>
+  return `<section id="posts" class="sec t-posts"><h2 class="sec-h">X posts${pg}<a class="top" href="#">Top ↑</a></h2>
 ${inColumns(blocks) ?? `<div class="stacked">${blocks.map((b) => b.html).join("")}</div>`}</section>`;
 }
 
@@ -1084,7 +1093,7 @@ export function renderTrends(tr: Trends, reads: { topic: string; n: number }[] |
           (n) =>
             `<tr><th scope="row"><a href="${find(n.name)}">${esc(n.name)}</a></th><td>${n.week}</td>${tr.weeks ? `<td>${usual(n)}</td><td>${change(n)}</td>` : ""}</tr>`,
         )
-        .join("")}</tbody></table><p class="tr-note">Headlines that carry the name, counted when at least two sources ran it. Posts and repos are left out.</p>`
+        .join("")}</tbody></table><p class="tr-note">Headlines that carry the name, counted when at least two sources ran it. X posts and repos are left out.</p>`
     : `<p class="tr-note">No name has been in enough headlines this week.</p>`;
 
   const max = Math.max(1, ...tr.perTopic.flatMap((p) => p.counts));
