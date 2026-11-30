@@ -231,9 +231,12 @@ figcaption{margin-top:6px;font:400 11px/1.4 ${SANS};color:var(--dim);text-align:
 /* Rows: compact stories in lists (more, search, saved) */
 .list{display:flex;flex-direction:column}
 .list>.row:first-child{border-top:0}
-.repos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:32px;margin-top:6px;background:linear-gradient(var(--line),var(--line)) 50% 0/1px 100% no-repeat}
+.repos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:32px;margin-top:6px;clip-path:inset(0 -20px 0 0)}
 .repo{display:flex;gap:14px;align-items:flex-start;padding:14px 0;border-bottom:1px solid var(--line)}
-.repo:last-child:nth-child(odd){grid-column:1/-1;background:var(--bg)}
+.repo:last-child:nth-child(odd){grid-column:1/-1}
+/* The rule between the columns. Cards on the left draw it outside the grid, where it is clipped. */
+.repos>*{position:relative}
+.repos>*::before{content:"";position:absolute;inset:0 auto -1px -16px;border-left:1px solid var(--line)}
 .repo-n{flex:none;width:30px;font:italic 700 28px/1 ${DISPLAY};color:var(--dim);text-align:right;padding-top:2px}
 .repo-body{flex:1;min-width:0}
 .repo h4{font:700 17px/1.3 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;overflow-wrap:anywhere;letter-spacing:-.01em}
@@ -429,7 +432,8 @@ h2 small{color:var(--dim);font-weight:500;font-size:12px;margin-left:6px;letter-
 }
 /* Too narrow for three columns: everything runs full width, one story under another. */
 @media (max-width:760px){
-  .repos{grid-template-columns:minmax(0,1fr);background:none}
+  .repos{grid-template-columns:minmax(0,1fr)}
+  .repos>*::before{content:none}
   .cols{display:block}
   .col+.col::before{content:none}
   .col>*,.col>:last-child,.col>.pull:last-child{margin-bottom:14px}
