@@ -188,8 +188,8 @@ figcaption{margin-top:6px;font:400 11px/1.4 ${SANS};color:var(--dim);text-align:
 .lead .foot{flex-wrap:wrap;justify-content:flex-start;gap:2px 16px;margin-top:12px}
 .lead .foot .meta{flex:0 1 auto;min-width:min-content}
 .lead .foot .acts{margin-left:auto}
-/* Pull quote: the newest post, set large between heavy rules. */
-.pull{position:relative;margin:20px 0 0;padding:16px 0 14px;border-top:3px solid var(--rule);border-bottom:1px solid var(--rule)}
+/* Pull quote: the newest post, set large. */
+.pull{position:relative;padding:16px 0 14px;border-bottom:1px solid var(--line)}
 .pull blockquote{margin:0;font:italic 600 22px/1.28 ${DISPLAY};color:var(--ink);text-wrap:pretty;overflow-wrap:break-word}
 .pull blockquote::before{content:"\\201C";display:block;height:.5em;margin:-.05em 0 .05em;font:900 64px/1 ${DISPLAY};color:var(--red)}
 .pull blockquote a::after{content:"";position:absolute;inset:0}
@@ -215,8 +215,7 @@ figcaption{margin-top:6px;font:400 11px/1.4 ${SANS};color:var(--dim);text-align:
 .col>.has-pic{display:flex;flex-direction:column;flex-grow:12}
 .has-pic>.pic{flex:1 0 auto}
 .pic-top h3{font-size:23px}
-.col>.pull{margin-top:6px}
-.col>.pull:last-child{margin-bottom:0}
+.col>.pull{padding-top:0}
 [lang=mn] p,p[lang=mn]{text-align:left!important}
 
 /* Topic sections */
@@ -434,7 +433,7 @@ h2 small{color:var(--dim);font-weight:500;font-size:12px;margin-left:6px;letter-
   .repos>*::before{content:none}
   .cols{display:block}
   .col+.col::before{content:none}
-  .col>*,.col>:last-child,.col>.pull:last-child{margin-bottom:14px}
+  .col>*,.col>:last-child{margin-bottom:14px}
 }
 /* Between the two, a column's stories are set like strips. */
 @media (min-width:641px) and (max-width:760px){
@@ -977,7 +976,7 @@ function pullQuote(it?: Ranked): Block | undefined {
   const text = clip(it.title, 180);
   const face = it.avatar ? `<img src="${esc(it.avatar)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()">` : "";
   const html = `<figure class="pull"><blockquote><a href="${esc(it.url)}" target="_blank" rel="noopener">${esc(text)}</a></blockquote><figcaption>${face}${esc(it.by ?? srcName(it))} <span>${esc(it.meta ?? "")}</span></figcaption></figure>`;
-  return { html, give: TEXT_GIVE, height: (w) => 100 + lines(text, 22, w) * 28.2 + RULE };
+  return { html, give: TEXT_GIVE, height: (w) => 75 + lines(text, 22, w) * 28.2 + RULE };
 }
 
 function roman(n: number): string {
