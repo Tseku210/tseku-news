@@ -61,8 +61,6 @@ describe("renderEdition", () => {
     const section = html.slice(html.indexOf('<section id="mongolia"'));
     expect(section).toContain("On the front page");
     for (const it of ed.items) expect(section.split(`href="${it.url}"`).length - 1, it.title).toBe(1);
-    // Nothing more to turn to, so the lead doesn't send the reader there.
-    expect(html).not.toContain("More Mongolia");
   });
 
   it("leaves a section out when it has no stories, and its menu link with it", () => {
@@ -164,6 +162,19 @@ describe("renderEdition", () => {
         for (const e of ends) expect((longest - e.tall) / e.n, `threads on ${withThread}`).toBeLessThanOrEqual(40);
       }
     });
+  });
+
+  it("links a story's comment count to its thread, or the word Discussion when it has no count", () => {
+    const show = (meta?: string) => {
+      const ed = onFront();
+      ed.items = [{ ...ed.items[0], meta, discuss: "https://news.example/1" }];
+      return renderEdition(ed, [ed.date], true, { signedIn: false, all: true });
+    };
+    const link = (text: string) => `<a href="https://news.example/1" target="_blank" rel="noopener">${text}</a>`;
+    const counted = show("549 points · 275 comments");
+    expect(counted).toContain(`549 points · ${link("275 comments")}`);
+    expect(counted).not.toContain("Discussion");
+    expect(show()).toContain(link("Discussion"));
   });
 
   it("offers like, save and hide once for a story that is listed again in its section", () => {

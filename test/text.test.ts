@@ -68,12 +68,9 @@ describe("parseBsky", () => {
 describe("personalize", () => {
   const item = { title: "x", url: "u", source: "openai" };
   it("gives no boost with an empty profile", () => {
-    expect(personalize(item, "ai", { builtAt: 0, signals: 40, src: {}, topic: {}, words: {} })).toEqual({ boost: 0 });
+    expect(personalize(item, "ai", { builtAt: 0, signals: 40, src: {}, topic: {}, words: {} })).toBe(0);
   });
   it("boosts a liked source", () => {
-    expect(personalize(item, "ai", { builtAt: 0, signals: 40, src: { openai: 2 }, topic: {}, words: {} })).toEqual({
-      boost: 1.6,
-      why: "Moved up: you often like OpenAI News",
-    });
+    expect(personalize(item, "ai", { builtAt: 0, signals: 40, src: { openai: 2 }, topic: {}, words: {} })).toBe(1.6);
   });
 });

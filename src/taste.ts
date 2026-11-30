@@ -135,22 +135,16 @@ export async function forgetTaste(env: Env): Promise<void> {
   }
 }
 
-export interface Personal {
-  boost: number; // added to the story's score in rank.ts
-  why?: string; // short reason, shown on hover
-}
-
-// How much to move one story, and why. `fit` is its similarity score from the
+// How much to move one story, added to its score in rank.ts. `fit` is its similarity score from the
 // daily run (z-score across the edition), if there is one.
-export function personalize(it: Item, topic: string, t: Taste, fit?: number): Personal {
+export function personalize(it: Item, topic: string, t: Taste, fit?: number): number {
   // Below ~20 signals the profile is mostly noise, so it only nudges.
   const conf = Math.min(1, t.signals / 20);
   const srcIds = [it.source, ...(it.also ?? [])];
   let s = 0;
-  let sId = it.source;
   for (const id of srcIds) {
     const v = t.src[id] ?? 0;
-    if (Math.abs(v) > Math.abs(s)) [s, sId] = [v, id];
+    if (Math.abs(v) > Math.abs(s)) s = v;
   }
   const tp = t.topic[topic] ?? 0;
   const hits = [...words(it.title)]
@@ -161,23 +155,7 @@ export function personalize(it: Item, topic: string, t: Taste, fit?: number): Pe
   const w = hits.length ? hits.reduce((x, [, v]) => x + v, 0) / hits.length : 0;
   const f = fit ?? 0;
 
-  const parts = { src: 0.8 * s * conf, topic: 0.4 * tp * conf, words: 0.7 * w * conf, fit: 0.6 * f };
-  const boost = Math.max(-3, Math.min(3, parts.src + parts.topic + parts.words + parts.fit));
-
-  // The reason is the biggest part pushing the same way as the total.
-  const [k, v] = Object.entries(parts).sort((a, b) => b[1] * Math.sign(boost) - a[1] * Math.sign(boost))[0];
-  let why: string | undefined;
-  if (Math.abs(boost) >= 0.4 && Math.sign(v) === Math.sign(boost)) {
-    const up = boost > 0;
-    const name = srcName.get(sId) ?? sId;
-    const kw = hits.filter(([, x]) => Math.sign(x) === Math.sign(boost)).map(([x]) => x).slice(0, 2).join(", ");
-    why =
-      k === "src" ? (up ? `Moved up: you often like ${name}` : `Moved down: ${name} rarely interests you`)
-      : k === "topic" ? (up ? "Moved up: a topic you read a lot" : "Moved down: a topic that rarely interests you")
-      : k === "words" ? (up ? `Moved up: about ${kw}` : `Moved down: about ${kw}, which rarely interests you`)
-      : up ? "Moved up: like stories you liked" : "Moved down: like stories you hid";
-  }
-  return { boost: round(boost), why };
+  return round(Math.max(-3, Math.min(3, 0.8 * s * conf + 0.4 * tp * conf + 0.7 * w * conf + 0.6 * f)));
 }
 
 // ── Similarity (daily run) ──────────────────────────────────────────────────

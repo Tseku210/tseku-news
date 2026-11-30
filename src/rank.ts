@@ -12,12 +12,11 @@ const srcById = new Map(KNOWN.map((s) => [s.id, s]));
 export interface Ranked extends Item {
   score: number;
   topic: Topic;
-  why?: string; // signed in: why the reader's taste moved it (see taste.ts)
   related?: string[]; // other sources that covered the same story under another link
 }
 
-// Signed in only: the reader's own adjustment for a story (taste.ts).
-export type Personalize = (it: Item, topic: Topic) => { boost: number; why?: string };
+// Signed in only: the reader's own adjustment to a story's score (taste.ts).
+export type Personalize = (it: Item, topic: Topic) => number;
 
 function points(it: Item): number {
   const m = /(\d+)\s+points/.exec(it.meta ?? "");
@@ -112,9 +111,8 @@ export function rank(items: Item[], now: number, personal?: Personalize, covered
       const image = it.image && !isShareCard(it.image, it.url) ? it.image : undefined;
       if (image) score += 0.4;
       const topic = topicOf(it);
-      const mine = personal?.(it, topic);
-      if (mine) score += mine.boost;
-      return { ...it, image, score, topic, why: mine?.why, related: related.length ? related : undefined };
+      score += personal?.(it, topic) ?? 0;
+      return { ...it, image, score, topic, related: related.length ? related : undefined };
     })
     .sort((a, b) => b.score - a.score);
 }

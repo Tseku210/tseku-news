@@ -73,7 +73,9 @@ const SANS = `"Libre Franklin","Franklin Gothic Medium","Helvetica Neue",Arial,s
 // Motion curves for the nameplate ink-in, the only motion on the site.
 const EASE_INK = "cubic-bezier(.2,.7,.2,1)";
 const EASE_RULE = "cubic-bezier(.6,0,.2,1)";
-const THREAD_GAP = 0.3; // the space above a thread line, in ems
+// A thread line under a summary: its size against the summary's, and the space above it in its own ems.
+const THREAD_SIZE = 0.88;
+const THREAD_GAP = 0.45;
 
 // A brief across the page: headline and source beside the summary, or the source beside the headline.
 const BRIEF_ROW = `display:grid;grid-template:"h p" auto "foot p" 1fr/minmax(0,1fr) minmax(0,1fr);column-gap:28px;row-gap:5px`;
@@ -138,8 +140,9 @@ a{color:inherit;text-decoration:none}
 @media (hover:hover){.story:hover h3 a,.story:hover h4 a{background-size:100% 1px}}
 .story h3 a:focus-visible,.story h4 a:focus-visible{background-size:100% 1px}
 .story p{margin:7px 0 0;font-size:15px;line-height:1.45;color:var(--muted);overflow-wrap:break-word;text-align:left;text-wrap:pretty;-webkit-hyphens:auto;hyphens:auto}
-.thread{display:block;margin-top:${THREAD_GAP}em}
-.thread b{font:700 .7em/1 ${SANS};text-transform:uppercase;letter-spacing:.09em}
+.thread{display:block;margin-top:${THREAD_GAP}em;font-size:${THREAD_SIZE}em;color:var(--muted)}
+.only-thread .thread{margin-top:0;font-size:1em;color:inherit}
+.thread b{font:700 .76em/1${SANS};text-transform:uppercase;letter-spacing:.09em}
 .meta{font:italic 400 12.5px/1.45 ${SERIF};color:var(--dim);overflow-wrap:anywhere}
 .meta a{position:relative;z-index:2;color:var(--muted);text-decoration:underline;text-underline-offset:2px}
 .meta .rt{color:var(--muted)}
@@ -185,9 +188,6 @@ figcaption{margin-top:6px;font:400 11px/1.4 ${SANS};color:var(--dim);text-align:
 .lead .foot{flex-wrap:wrap;justify-content:flex-start;gap:2px 16px;margin-top:12px}
 .lead .foot .meta{flex:0 1 auto;min-width:min-content}
 .lead .foot .acts{margin-left:auto}
-.jump{font:italic 400 13.5px/1.4 ${SERIF};color:var(--muted)}
-.jump a{white-space:nowrap;position:relative;z-index:2;color:var(--fg);text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px}
-.jump a:hover{text-decoration-thickness:2px}
 /* Pull quote: the newest post, set large between heavy rules. */
 .pull{position:relative;margin:20px 0 0;padding:16px 0 14px;border-top:3px solid var(--rule);border-bottom:1px solid var(--rule)}
 .pull blockquote{margin:0;font:italic 600 22px/1.28 ${DISPLAY};color:var(--ink);text-wrap:pretty;overflow-wrap:break-word}
@@ -224,8 +224,6 @@ figcaption{margin-top:6px;font:400 11px/1.4 ${SANS};color:var(--dim);text-align:
 .sec-h{display:flex;align-items:baseline;gap:12px;margin:0 0 18px;padding:14px 0 8px;border-bottom:1px solid var(--line);font:900 30px/1.1 ${DISPLAY};letter-spacing:-.01em;color:var(--ink);
   background:linear-gradient(var(--rule),var(--rule)) 0 0/100% 3px no-repeat,linear-gradient(var(--rule),var(--rule)) 0 5px/100% 1px no-repeat}
 .sec-h small{font:500 11.5px/1.3 ${SANS};color:var(--dim);letter-spacing:.08em;text-transform:uppercase}
-.sec-h .pg{margin-left:auto;font:600 11px/1.3 ${SANS};letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
-.sec-h .pg+a.top{margin-left:0}
 .sec-h a.top{margin-left:auto;font:500 12px/1.3 ${SANS};color:var(--dim)}
 .sec-h a.top:hover{color:var(--fg)}
 /* Rows: compact stories in lists (more, search, saved) */
@@ -468,7 +466,6 @@ h2 small{color:var(--dim);font-weight:500;font-size:12px;margin-left:6px;letter-
   .sections{justify-content:flex-start;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;gap:20px;padding:10px 0}
   .sections::-webkit-scrollbar{display:none}
   .lead figure{margin:0 -16px 12px}
-  .lead figcaption{padding:0 16px}
   .story.lead h3{font-size:30px}
   .lead .lead-text:has(p),.lead.no-pic .lead-text:has(p),.lead.no-pic.foot-r .lead-text:has(p),.lead.foot-r .lead-text:has(p){display:block}
   .lead .lead-text>p,.lead.no-pic .lead-text>p{margin-top:14px;font-size:16.5px;text-align:left;text-wrap:pretty}
@@ -632,14 +629,21 @@ const sameAsSource = (it: Item) => {
   return !!h && srcName(it).toLowerCase().includes(h);
 };
 
-// "5 min read" or "412 points" leads, in the small caps line under a headline.
-function meta(it: Ranked, withHost = true): string {
+const COMMENTS = /\d+ comments/;
+const discussion = (it: Item) => (it.discuss && it.discuss !== it.url ? it.discuss : undefined);
+// A thread with no comment count to carry its link is linked as "Discussion".
+const namesThread = (it: Item) => !!discussion(it) && !COMMENTS.test(it.meta ?? "");
+
+// "5 min read" or "412 points" leads; a count of comments links to them.
+function meta(it: Ranked): string {
+  const url = discussion(it);
+  const link = (text: string) => `<a href="${esc(url ?? "")}" target="_blank" rel="noopener">${text}</a>`;
   const bits: string[] = [];
-  if (it.meta) bits.push(`<span class="rt">${esc(it.meta)}</span>`);
-  if (withHost && !sameAsSource(it)) bits.push(esc(host(it.url)));
+  if (it.meta) bits.push(`<span class="rt">${url ? esc(it.meta).replace(COMMENTS, link) : esc(it.meta)}</span>`);
+  if (!sameAsSource(it)) bits.push(esc(host(it.url)));
   if (it.also?.length) bits.push(`Also in ${it.also.map((s) => esc(srcById.get(s)?.name ?? s)).join(", ")}`);
   if (it.related?.length) bits.push(`Also covered by ${it.related.map((s) => esc(srcById.get(s)?.name ?? s)).join(", ")}`);
-  if (it.discuss && it.discuss !== it.url) bits.push(`<a href="${esc(it.discuss)}" target="_blank" rel="noopener">Discussion</a>`);
+  if (namesThread(it)) bits.push(link("Discussion"));
   return `<div class="meta">${bits.join(" · ")}</div>`;
 }
 
@@ -651,12 +655,12 @@ function acts(it: Item, view: View): string {
   return `<div class="acts">${btn("like", "Like", m?.liked)}${btn("save", "Save for later", m?.saved)}${btn("hide", "Hide, not interested")}</div>`;
 }
 
-function markAttrs(it: Item & { why?: string }, view: View): { cls: string; data: string } {
+function markAttrs(it: Item, view: View): { cls: string; data: string } {
   // Mongolian stories are marked as such so the browser hyphenates them as Mongolian, not English.
   const lang = /[\u0400-\u04ff]/.test(it.title) ? ` lang="mn"` : "";
   if (!view.signedIn) return { cls: "", data: lang };
   const m = view.marks?.get(it.url);
-  return { cls: m?.read ? " is-read" : "", data: ` data-u="${esc(it.url)}"${lang}${it.why ? ` title="${esc(it.why)}"` : ""}` };
+  return { cls: m?.read ? " is-read" : "", data: ` data-u="${esc(it.url)}"${lang}` };
 }
 
 const kicker = (it: Ranked, showTopic: boolean) =>
@@ -682,7 +686,7 @@ function bodyText(it: Ranked): { chars: number; height: (size: number, line: num
   return {
     chars: texts.join(" ").length,
     height: (size, line, width, cap = 0) =>
-      rows(first + cap, size, width) * line + rest.reduce((h, t) => h + size * THREAD_GAP + rows(t, size, width) * line, 0),
+      rows(first + cap, size, width) * line + rest.reduce((h, t) => h + (size * THREAD_GAP + rows(t, size * THREAD_SIZE, width) * line) * THREAD_SIZE, 0),
   };
 }
 
@@ -701,7 +705,7 @@ function fitLead(it: Ranked, sizes: number[], p: number): { share: number; h: nu
       const rows = lines(it.title, h * 1.08, col);
       const tall = 53 + rows * h * 1.06 + (text.chars ? 14 + text.height(p, p * 1.5, col) : 0);
       const ragged = text.chars && it.title.length >= SHORT_H ? 0 : col - (it.title.length * h * 0.43) / rows;
-      const off = Math.abs(tall - (PAGE_W * share * 630) / 1200 - 21) + Math.max(0, ragged) * 0.3;
+      const off = Math.abs(tall - (PAGE_W * share * 630) / 1200) + Math.max(0, ragged) * 0.3;
       if (off < best.off) best = { share: Math.round(share * 100) / 100, h, off };
     }
   return best;
@@ -724,23 +728,18 @@ function split(it: Ranked, width: number, size: number, p: number, side?: boolea
 }
 
 // The lead of a page or section: the headline and summary (with a drop cap) beside a large
-// picture, and a jump line, as on a front page: where the full story is, and on the front
-// page, where its section starts.
-function lead(it: Ranked, showTopic: boolean, view: View, jumpTo?: { id: string; label: string; page: string }): string {
+// picture.
+function lead(it: Ranked, showTopic: boolean, view: View): string {
   const m = markAttrs(it, view);
-  const fig = it.image ? `<figure>${pic(it, true)}<figcaption>Image: ${esc(srcName(it))}</figcaption></figure>` : "";
+  const fig = it.image ? `<figure>${pic(it, true)}</figure>` : "";
   const fit = it.image ? fitLead(it, showTopic ? FRONT_H : [32], showTopic ? 19 : 16.5) : undefined;
-  const h = host(it.url);
-  const jump = `<span class="jump">${h ? `Full story at <a href="${esc(it.url)}" target="_blank" rel="noopener">${esc(h)}</a>` : ""}${
-    jumpTo ? `${h ? ". " : ""}More ${esc(jumpTo.label)}, <a href="#${jumpTo.id}">Section ${jumpTo.page}</a>.` : h ? "." : ""
-  }</span>`;
   // Across the page, the headline gets --a fr to the summary's 1 (--n when it's narrow).
   const wide = split(it, PAGE_W, showTopic ? FRONT_H[0] : 32, 18);
   const narrow = split(it, 720, showTopic ? 42 : 27, showTopic ? 18 : 16.5, it.image ? undefined : wide.footR);
   const footR = it.image ? narrow.footR : wide.footR;
   const share = ` style="${fit ? `--pic:${fit.share};--h:${fit.h};` : ""}--a:${wide.a}fr;--n:${narrow.a}fr"`;
   return `<article class="story lead t-${it.topic}${it.image ? "" : " no-pic"}${footR ? " foot-r" : ""}${m.cls}"${m.data}${share}><div class="lead-text"><div class="hd">${kicker(it, showTopic)}${headline(it, "h3")}</div>${summary(it)}
-<div class="foot">${jump}${meta(it, false)}${acts(it, view)}</div></div>${fig}</article>`;
+<div class="foot">${meta(it)}${acts(it, view)}</div></div>${fig}</article>`;
 }
 
 // A column story. pic: "top" shows the picture above the headline, "thumb" a small square
@@ -767,7 +766,7 @@ const PIC_GIVE = 120; // a picture is cropped a little less or more
 const RULE = 29; // the padding, rule and margin under each item in a column
 const ACTS = 92; // the width of like / save / hide
 const footEms = (it: Ranked) =>
-  ems([it.meta, host(it.url), ...(it.also ?? []), ...(it.related ?? []), it.discuss && "Discussion"].filter(Boolean).join(" · "));
+  ems([it.meta, host(it.url), ...(it.also ?? []), ...(it.related ?? []), namesThread(it) && "Discussion"].filter(Boolean).join(" · "));
 
 function storyBlock(it: Ranked, o: { pic?: "top" | "thumb" | "none"; showTopic?: boolean }, view: View): Block {
   const pic = it.image ? o.pic : "none";
@@ -893,17 +892,13 @@ export function renderEdition(ed: Edition, dates: string[], isLatest: boolean, v
   const [first, ...others] = top;
   const pictured = others.slice(0, 6).findIndex((it) => it.image);
   if (pictured > 0) others.unshift(...others.splice(pictured, 1));
-  // Each topic section is a lettered section of the paper, like B and C in print; the front page is A.
   const topics = TOPICS.map((t) => {
     const stories = ranked.filter((i) => i.topic === t.id);
     return { t, stories, list: stories.filter((i) => !topUrls.has(i.url)) };
   }).filter((x) => x.stories.length);
-  const pages = new Map(topics.map(({ t }, i) => [t.id as string, String.fromCharCode(66 + i)]));
-  // The lead sends the reader on to its section only when there is more to read there.
-  const firstPage = first && topics.some((x) => x.t.id === first.topic && x.list.length) ? pages.get(first.topic) : undefined;
   const pull = pullQuote(ranked.filter((i) => i.topic === "posts").sort((a, b) => (b.date ?? "").localeCompare(a.date ?? ""))[0]);
   const front = first
-    ? `<section class="front">${lead(first, true, view, firstPage ? { id: first.topic, label: first.topic === "dev" ? "software development" : shortLabel(first.topic), page: firstPage } : undefined)}${fill(others, { pic: "top", pics: 1, showTopic: true }, view, pull)}</section>`
+    ? `<section class="front">${lead(first, true, view)}${fill(others, { pic: "top", pics: 1, showTopic: true }, view, pull)}</section>`
     : "";
 
   const sectionLinks = topics
@@ -913,10 +908,9 @@ export function renderEdition(ed: Edition, dates: string[], isLatest: boolean, v
   const sections = topics
     .map(({ t, stories, list }) => {
       const total = stories.length;
-      const pg = `<span class="pg">Section ${pages.get(t.id) ?? ""}</span>`;
-      if (t.id === "posts") return postsSection(list, view, pg);
-      if (t.id === "repos") return reposSection(list, view, pg);
-      const head2 = `<h2 class="sec-h">${esc(t.label)} <small>${total} ${total === 1 ? "story" : "stories"}</small>${pg}<a class="top" href="#">Top ↑</a></h2>`;
+      if (t.id === "posts") return postsSection(list, view);
+      if (t.id === "repos") return reposSection(list, view);
+      const head2 = `<h2 class="sec-h">${esc(t.label)} <small>${total} ${total === 1 ? "story" : "stories"}</small><a class="top" href="#">Top ↑</a></h2>`;
       if (!list.length) return `<section id="${t.id}" class="sec t-${t.id}">${head2}${onFront(stories, view)}</section>`;
       // A short section runs as strips, without a lead.
       if (list.length <= STRIPS)
@@ -1060,15 +1054,15 @@ function repoCard(it: Ranked, n: number, view: View): string {
   }${f.starsText ? `<span class="stars">★ ${esc(f.starsText)}</span>` : ""}</div>${acts(it, view)}</div></div></article>`;
 }
 
-function reposSection(list: Ranked[], view: View, pg = ""): string {
+function reposSection(list: Ranked[], view: View): string {
   const repos = [...list].sort((a, b) => repoFacts(b).stars - repoFacts(a).stars);
-  return `<section id="repos" class="sec t-repos"><h2 class="sec-h">Trending repos <small>github.com/trending</small>${pg}<a class="top" href="#">Top ↑</a></h2>
+  return `<section id="repos" class="sec t-repos"><h2 class="sec-h">Trending repos <small>github.com/trending</small><a class="top" href="#">Top ↑</a></h2>
 <div class="repos">${repos.map((it, i) => repoCard(it, i + 1, view)).join("")}</div></section>`;
 }
 
-function postsSection(list: Ranked[], view: View, pg = ""): string {
+function postsSection(list: Ranked[], view: View): string {
   const blocks = [...list].sort((a, b) => (b.date ?? "").localeCompare(a.date ?? "")).map((it) => post(it, view));
-  return `<section id="posts" class="sec t-posts"><h2 class="sec-h">X posts${pg}<a class="top" href="#">Top ↑</a></h2>
+  return `<section id="posts" class="sec t-posts"><h2 class="sec-h">X posts<a class="top" href="#">Top ↑</a></h2>
 ${inColumns(blocks) ?? `<div class="stacked">${blocks.map((b) => b.html).join("")}</div>`}</section>`;
 }
 
@@ -1221,7 +1215,7 @@ function tastePanel(t: TasteView | null): string {
   const note = t.signals < 20
     ? "Still learning: your likes, saves and hides only nudge the order until there are about 20 of them."
     : "Your front page and sections are ordered with this. Visitors see the default order.";
-  return `<section><h2>Your ranking</h2><div class="panel">${learned || `<p style="margin:4px 0">Nothing clear yet.</p>`}<p style="margin:8px 0 0;color:var(--dim)">${note} Hover a story to see why it moved.</p></div></section>`;
+  return `<section><h2>Your ranking</h2><div class="panel">${learned || `<p style="margin:4px 0">Nothing clear yet.</p>`}<p style="margin:8px 0 0;color:var(--dim)">${note}</p></div></section>`;
 }
 
 export function renderSaved(tab: "saved" | "liked", rows: StoryRow[], stats: SignalStats, view: View, taste: TasteView | null = null): string {
