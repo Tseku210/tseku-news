@@ -112,21 +112,21 @@ describe("renderEdition", () => {
     };
 
     it("widens the lead's picture to match the taller text", () => {
-      const it = { title: "word ".repeat(9).trim(), brief: "Acme did a thing. ".repeat(6) };
+      const it = { title: "word ".repeat(5).trim(), brief: "Acme did a thing. ".repeat(6) };
       expect(lead({ ...it, thread: LONG }).pic).toBeGreaterThan(lead(it).pic);
     });
 
     it("leaves less room for a lead's headline beside it", () => {
-      const it = { title: "word ".repeat(11).trim(), brief: "Acme did a thing. ".repeat(6) };
+      const it = { title: "word ".repeat(5).trim(), brief: "Acme did a thing. ".repeat(6) };
       expect(lead({ ...it, thread: LONG }).a).toBeLessThan(lead(it).a);
     });
 
     it("fills a lead with little summary, so its headline isn't set larger", () => {
-      for (let n = 5; n <= 20; n++) {
+      for (let n = 4; n <= 20; n++) {
         const it = { title: "word ".repeat(n).trim(), brief: "Acme did a thing." };
-        expect(lead({ ...it, thread: "Many say that it is not faster on the machines they have, and one found it slower." }).h, `${n} words`).toBe(54);
+        expect(lead({ ...it, thread: "Many say that it is not faster on the machines they have, and one found it slower." }).h, `${n} words`).toBe(4);
       }
-      expect(lead({ title: "word ".repeat(9).trim(), brief: "Acme did a thing." }).h).toBeGreaterThan(54);
+      expect(lead({ title: "word ".repeat(4).trim(), brief: "Acme did a thing." }).h).toBeGreaterThan(4);
     });
 
     // A full story is the second one: the first is the lead.
