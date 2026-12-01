@@ -1,5 +1,5 @@
 import { KNOWN, SOURCES, TOPICS, topicOf } from "./sources";
-import { columns, ems, lines, rows, GUTTER, PAGE_W } from "./columns";
+import { columns, ems, headEms, lines, rows, GUTTER, PAGE_W } from "./columns";
 import type { Item } from "./parse";
 import type { Edition } from "./index";
 import { coverage, important, rank, topPicks, type Cover, type Personalize, type Ranked } from "./rank";
@@ -68,11 +68,32 @@ const DARK = `--bg:#1f1e1c;--fg:#cdc8bd;--ink:#d8d3c8;--muted:#a19c92;--dim:#8b8
 
 const SERIF = `"Source Serif 4","Source Serif Pro",Georgia,"Times New Roman",serif`;
 const DISPLAY = `"Playfair Display",${SERIF}`;
-const BLACKLETTER = `"UnifrakturMaguntia","Old English Text MT",${DISPLAY}`;
 const SANS = `"Libre Franklin","Franklin Gothic Medium","Helvetica Neue",Arial,sans-serif`;
-// Motion curves for the nameplate ink-in, the only motion on the site.
-const EASE_INK = "cubic-bezier(.2,.7,.2,1)";
-const EASE_RULE = "cubic-bezier(.6,0,.2,1)";
+// Pixel faces. Each is drawn on a grid, so it is only crisp at sizes that make its dots a whole or
+// half px: Jersey 10 at multiples of DOT, Jacquard 24 of 43px and Jacquard 12 of 21px. The
+// faces that follow them in a stack set Mongolian, which they lack: Handjet, a pixel face, for
+// headlines and labels, and Playfair for the rest.
+const PIXEL = `"Jersey 10","Handjet","Arial Narrow",${SANS}`;
+const PLATE = `"Jacquard 24",${DISPLAY}`;
+const TITLE = `"Jacquard 12",${DISPLAY}`;
+const DOT = 56 / 3; // the Jersey 10 size, in px, whose dots are 1px
+const px = (dots: number) => `${Math.round(dots * DOT * 1000) / 1000}px`;
+const CRISP = "-webkit-font-smoothing:none";
+const LABEL = `font:400 ${px(1)}/1 ${PIXEL};${CRISP}`;
+// Headlines: their size and line height in px. A lead's lines are 16 of its dots apart.
+const HEAD = 1.5 * DOT;
+const LEAD_LINE = 6 / 7;
+const FRONT_DOTS = 4;
+const SEC_DOTS = 2;
+// A checkered strip of 2px dots, and dotted rules: across under or over an item, and down
+// between columns.
+const CHECK = "repeating-conic-gradient(var(--rule) 0 25%,transparent 0 50%) 0 0/4px 4px";
+const dots = (dir: string) => `repeating-linear-gradient(${dir},var(--dim) 0 2px,transparent 2px 6px)`;
+const DOTS_UNDER = `border-bottom:2px solid;border-image:${dots("90deg")} 0 0 2`;
+const DOTS_OVER = `border-top:2px solid;border-image:${dots("90deg")} 2 0 0`;
+const DOTS_DOWN = `width:2px;background:${dots("180deg")}`;
+// A box with stepped corners.
+const STEPPED = "clip-path:polygon(0 4px,2px 4px,2px 2px,4px 2px,4px 0,calc(100% - 4px) 0,calc(100% - 4px) 2px,calc(100% - 2px) 2px,calc(100% - 2px) 4px,100% 4px,100% calc(100% - 4px),calc(100% - 2px) calc(100% - 4px),calc(100% - 2px) calc(100% - 2px),calc(100% - 4px) calc(100% - 2px),calc(100% - 4px) 100%,4px 100%,4px calc(100% - 2px),2px calc(100% - 2px),2px calc(100% - 4px),0 calc(100% - 4px))";
 // A thread line under a summary: its size against the summary's, and the space above it in its own ems.
 const THREAD_SIZE = 0.88;
 const THREAD_GAP = 0.45;
@@ -90,59 +111,58 @@ const CSS = `
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 html{-webkit-text-size-adjust:100%;scroll-padding-top:12px}
-body{margin:0;background:var(--grain),var(--bg);color:var(--fg);font:16px/1.5 ${SERIF};-webkit-font-smoothing:antialiased}
+body{margin:0;background:var(--grain),var(--bg);color:var(--fg);font:16px/1.5 ${SERIF};-webkit-font-smoothing:antialiased;font-synthesis:none}
 a{color:inherit;text-decoration:none}
 .wrap{max-width:1200px;margin:0 auto;padding:0 24px 64px}
 .t-ai{--c:var(--ai)}.t-dev{--c:var(--dev)}.t-startups{--c:var(--startups)}.t-tech{--c:var(--tech)}.t-mongolia{--c:var(--mongolia)}.t-blogs{--c:var(--blogs)}.t-repos{--c:var(--repos)}.t-posts{--c:var(--posts)}
 
 /* Masthead, as on a broadsheet: a thin tools bar, then the nameplate between two
    boxed "ears", then the folio line (volume and number, date, city) between a thin
-   rule and a double rule, then the section links. */
+   rule and a checkered one, then the section links. */
 .mast{padding:6px 0 0}
 .util{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:34px}
-.util-l{font:500 11px/1.3 ${SANS};letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.util-l{${LABEL};color:var(--muted)}
 .util-l a:hover{color:var(--fg);text-decoration:underline;text-underline-offset:3px}
 .plate{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:20px;padding:4px 0 12px}
-.ear{justify-self:start;max-width:220px;padding:7px 10px;border:1px solid var(--rule);font:400 11.5px/1.35 ${SANS};color:var(--muted);text-align:center}
-.ear b{display:block;font:700 italic 15px/1.2 ${SERIF};color:var(--ink);margin-bottom:2px}
+.ear{justify-self:start;max-width:220px;padding:7px 10px;border:2px solid var(--rule);${STEPPED};${LABEL};color:var(--muted);text-align:center}
+.ear b{display:block;font:400 21px/1.1 ${TITLE};color:var(--ink);margin-bottom:2px}
 .ear.r{justify-self:end}
-.ear .rt{font-weight:700;color:var(--fg)}
-.logo{font:400 76px/1 ${BLACKLETTER};color:var(--ink);text-align:center;white-space:nowrap;padding:0 4px;letter-spacing:.005em}
+.ear .rt{color:var(--fg)}
+.logo{font:400 129px/.95 ${PLATE};${CRISP};color:var(--ink);text-align:center;white-space:nowrap;padding:0 4px}
 .small .plate{grid-template-columns:minmax(0,1fr);padding:0 0 8px}
-.small .logo{font-size:48px}
-.folio{display:grid;grid-template-columns:1fr auto 1fr;gap:12px;align-items:center;padding:6px 0 5px;border-top:1px solid var(--rule);border-bottom:4px double var(--rule);font:600 11px/1.4 ${SANS};letter-spacing:.1em;text-transform:uppercase;color:var(--fg)}
+.small .logo{font-size:86px}
+.folio{display:grid;position:relative;grid-template-columns:1fr auto 1fr;gap:12px;align-items:center;padding:6px 0 12px;border-top:2px solid var(--rule);${LABEL};color:var(--fg)}
+.folio::after{content:"";position:absolute;inset:auto 0 0;height:6px;background:${CHECK}}
 .folio>:last-child{text-align:right}
-.folio>:nth-child(2){font:600 13px/1.4 ${SERIF};letter-spacing:.02em;text-transform:none}
 .folio a{text-decoration:underline;text-underline-offset:3px}
 .mast-right{display:flex;justify-content:flex-end;align-items:center;gap:2px;margin-right:-8px}
 .mast-right a{display:grid;place-items:center;width:34px;height:34px;color:var(--muted)}
 .mast-right a:hover,.mast-right a[aria-current]{color:var(--fg);background:var(--chip)}
-.mast-right a.txt{width:auto;padding:0 10px;font:600 11px/26px ${SANS};text-transform:uppercase;letter-spacing:.08em;border:1px solid var(--line);margin:0 8px 0 8px;height:28px}
+.mast-right a.txt{width:auto;padding:0 10px;${LABEL};line-height:24px;border:2px solid var(--line);margin:0 8px 0 8px;height:28px}
 .mast-right .theme{appearance:none;border:0;background:transparent;padding:0;cursor:pointer;display:grid;place-items:center;width:34px;height:34px;color:var(--muted)}
 .mast-right .theme:hover{color:var(--fg);background:var(--chip)}
 .theme .sun{display:none}
 :root[data-theme="dark"] .theme .sun{display:block}:root[data-theme="dark"] .theme .moon{display:none}
-.mast-right svg,.acts svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-.sections{display:flex;justify-content:center;gap:4px 26px;flex-wrap:wrap;padding:9px 0;border-bottom:1px solid var(--rule);font:600 12.5px/1.4 ${SANS}}
+.mast-right svg,.acts svg{width:18px;height:18px;fill:currentColor;shape-rendering:crispEdges}
+.sections{display:flex;justify-content:center;gap:4px 26px;flex-wrap:wrap;padding:9px 0;border-bottom:2px solid var(--rule);${LABEL}}
 .sections a{color:var(--fg);white-space:nowrap}
 .sections a:hover{text-decoration:underline;text-underline-offset:3px}
-.sections small{color:var(--dim);font-weight:500;margin-left:5px}
+.sections small{color:var(--dim);font-size:1em;margin-left:5px}
 
 /* Stories */
-.kick{font:700 10.5px/1.3 ${SANS};text-transform:uppercase;letter-spacing:.09em;color:var(--fg);margin:0 0 6px}
-.kick span{color:var(--muted);font-weight:500}
+.kick{${LABEL};color:var(--fg);margin:0 0 6px}
+.kick span{color:var(--muted)}
 .story{position:relative}
-.story h3,.story h4{margin:0;font-family:${SERIF};font-weight:700;color:var(--ink);overflow-wrap:anywhere;letter-spacing:-.005em;text-wrap:balance}
+/* Jersey has one weight, so the 800 only reaches Handjet, which is too thin below it. */
+.story h3,.story h4{margin:0;font:800 ${HEAD}px/1 ${PIXEL};${CRISP};color:var(--ink);overflow-wrap:anywhere;text-wrap:balance}
 .story h3 a,.story h4 a{background:linear-gradient(currentColor,currentColor) 0 100%/0 1px no-repeat;-webkit-box-decoration-break:clone;box-decoration-break:clone}
-.story h3{font-size:20px;line-height:1.2}
-.story h4{font-size:16.5px;line-height:1.25}
 .story h3 a::after,.story h4 a::after{content:"";position:absolute;inset:0;z-index:1}
 @media (hover:hover){.story:hover h3 a,.story:hover h4 a{background-size:100% 1px}}
 .story h3 a:focus-visible,.story h4 a:focus-visible{background-size:100% 1px}
-.story p{margin:7px 0 0;font-size:15px;line-height:1.45;color:var(--muted);overflow-wrap:break-word;text-align:left;text-wrap:pretty;-webkit-hyphens:auto;hyphens:auto}
+.story p{margin:9px 0 0;font-size:15px;line-height:1.45;color:var(--muted);overflow-wrap:break-word;text-align:left;text-wrap:pretty;-webkit-hyphens:auto;hyphens:auto}
 .thread{display:block;margin-top:${THREAD_GAP}em;font-size:${THREAD_SIZE}em;color:var(--muted)}
 .only-thread .thread{margin-top:0;font-size:1em;color:inherit}
-.thread b{font:700 .76em/1${SANS};text-transform:uppercase;letter-spacing:.09em}
+.thread b{${LABEL}}
 .meta{font:italic 400 12.5px/1.45 ${SERIF};color:var(--dim);overflow-wrap:anywhere}
 .meta a{position:relative;z-index:2;color:var(--muted);text-decoration:underline;text-underline-offset:2px}
 .meta .rt{color:var(--muted)}
@@ -154,22 +174,22 @@ a{color:inherit;text-decoration:none}
 .pic img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:var(--tint)}
 /* A picture on top of a story has the usual 1200x630 shape, so most are shown whole. */
 .pic-top>.pic{aspect-ratio:1200/630}
-.ph{position:absolute;inset:0;display:grid;place-items:center;padding:12px;text-align:center;font:italic 600 22px/1.15 ${DISPLAY};color:color-mix(in srgb,var(--c,var(--fg)) 55%,var(--fg));opacity:.55;
+.ph{position:absolute;inset:0;display:grid;place-items:center;padding:12px;text-align:center;font:400 42px/1 ${TITLE};${CRISP};color:color-mix(in srgb,var(--c,var(--fg)) 55%,var(--fg));opacity:.55;
   background:repeating-linear-gradient(135deg,transparent 0 7px,color-mix(in srgb,var(--fg) 5%,transparent) 7px 8px)}
 figure{margin:0}
-figcaption{margin-top:6px;font:400 11px/1.4 ${SANS};color:var(--dim);text-align:right}
+figcaption{margin-top:6px;${LABEL};color:var(--dim);text-align:right}
 .pic-top>.pic{margin-bottom:10px}
 .thumb{float:right;width:96px;margin:2px 0 6px 14px;aspect-ratio:1}
-.thumb .ph{font-size:12px}
+.thumb .ph{font-size:21px}
 
 /* The lead: headline and summary beside a picture. --pic (fitLead) is the picture's share of the
    width at which it is about as tall as the text; it then stretches to the text, so neither
    side ends in empty space. */
 .front{margin-top:20px}
-.lead{display:grid;grid-template-columns:minmax(0,1fr) calc(var(--pic)*100%);column-gap:28px;padding-bottom:20px;border-bottom:1px solid var(--line)}
+.lead{display:grid;grid-template-columns:minmax(0,1fr) calc(var(--pic)*100%);column-gap:28px;padding-bottom:20px;${DOTS_UNDER}}
 .lead-text{display:flex;flex-direction:column}
-.lead h3{font-size:clamp(40px,calc(var(--h,54)*.0833vw),calc(var(--h,54)*1px));line-height:1.06;letter-spacing:-.02em}
-.sec .lead h3{font-size:clamp(27px,2.8vw,32px)}
+.story.lead h3{font-size:calc(var(--h,${FRONT_DOTS})*${px(1)});line-height:${LEAD_LINE}}
+.sec .story.lead h3{font-size:${px(SEC_DOTS)}}
 .sec .lead .lead-text>p{font-size:16.5px}
 .lead .lead-text>p{margin-top:14px;font-size:19px;line-height:1.5;color:var(--fg);text-align:justify}
 .lead figure{display:flex;flex-direction:column}
@@ -183,21 +203,23 @@ figcaption{margin-top:6px;font:400 11px/1.4 ${SANS};color:var(--dim);text-align:
 .lead-text>.hd{grid-area:hd}
 .lead-text>.foot{grid-area:foot}
 .lead.no-pic .lead-text>p{grid-area:p;display:flow-root;margin-top:0;font-size:18px}
-/* Drop cap on the opening paragraph of a lead, unless all it has is the thread line. */
-.lead .lead-text>p:not(.only-thread)::first-letter{float:left;font:900 4.1em/.8 ${DISPLAY};margin:.06em .08em -.05em 0;color:var(--ink)}
+/* Drop cap, three lines tall in the face of the text, on the opening paragraph of a lead, unless all it has is the thread line. */
+.lead .lead-text>p:not(.only-thread)::first-letter{float:left;font-size:5.4em;font-optical-sizing:none;line-height:.83;margin-right:.08em;color:var(--ink)}
+/* A letter that hangs below the line keeps the fourth line clear too. */
+.lead.tail .lead-text>p::first-letter{margin-bottom:.2em}
 .lead .foot{flex-wrap:wrap;justify-content:flex-start;gap:2px 16px;margin-top:12px}
 .lead .foot .meta{flex:0 1 auto;min-width:min-content}
 .lead .foot .acts{margin-left:auto}
 /* Pull quote: the newest post, set large. */
-.pull{position:relative;padding:16px 0 14px;border-bottom:1px solid var(--line)}
-.pull blockquote{margin:0;font:italic 600 22px/1.28 ${DISPLAY};color:var(--ink);text-wrap:pretty;overflow-wrap:break-word}
-.pull blockquote::before{content:"\\201C";display:block;height:.5em;margin:-.05em 0 .05em;font:900 64px/1 ${DISPLAY};color:var(--red)}
+.pull{position:relative;padding:16px 0 14px;${DOTS_UNDER}}
+.pull blockquote{margin:0;font:800 ${px(SEC_DOTS)}/${LEAD_LINE} ${PIXEL};${CRISP};color:var(--ink);text-wrap:pretty;overflow-wrap:break-word}
+.pull blockquote::before{content:"\\201C";display:block;height:.5em;margin:-.05em 0 .05em;font:400 86px/1 ${PLATE};color:var(--red)}
 .pull blockquote a::after{content:"";position:absolute;inset:0}
-.pull figcaption{display:flex;align-items:center;gap:8px;margin-top:12px;text-align:left;font:600 11px/1.3 ${SANS};letter-spacing:.08em;text-transform:uppercase;color:var(--fg)}
-.pull figcaption img{width:26px;height:26px;border-radius:50%;object-fit:cover}
-.pull figcaption span{color:var(--dim);font-weight:500}
+.pull figcaption{display:flex;align-items:center;gap:8px;margin-top:12px;text-align:left;color:var(--fg)}
+.pull figcaption img{width:26px;height:26px;object-fit:cover}
+.pull figcaption span{color:var(--dim)}
 /* Too few or too unlike to set level: full-width strips, headline beside summary. */
-.strips>.story{padding:16px 0;border-bottom:1px solid var(--line);display:grid;grid-template:"hd p" auto "foot p" 1fr/minmax(0,1fr) minmax(0,1fr);column-gap:28px}
+.strips>.story{padding:16px 0;${DOTS_UNDER};display:grid;grid-template:"hd p" auto "foot p" 1fr/minmax(0,1fr) minmax(0,1fr);column-gap:28px}
 .strips>.foot-r{grid-template:"hd p" auto "hd foot" 1fr/minmax(0,1fr) minmax(0,1fr)}
 .strips>.bare{grid-template:"hd foot" auto/minmax(0,1fr) fit-content(45%)}
 .strips>.bare .foot{align-self:end}
@@ -209,55 +231,53 @@ figcaption{margin-top:6px;font:400 11px/1.4 ${SANS};color:var(--dim);text-align:
    ends on the same line; where a column has a picture, the picture takes most of it. */
 .cols{display:grid;grid-template-columns:var(--cols);column-gap:${GUTTER}px;margin-top:18px}
 .col{display:flex;flex-direction:column;position:relative}
-.col+.col::before{content:"";position:absolute;inset:0 auto 0 -${GUTTER / 2}px;border-left:1px solid var(--line)}
-.col>*{flex:1 0 auto;margin-bottom:14px;padding-bottom:14px;border-bottom:1px solid var(--line)}
+.col+.col::before{content:"";position:absolute;inset:0 auto 0 -${GUTTER / 2}px;${DOTS_DOWN}}
+.col>*{flex:1 0 auto;margin-bottom:14px;padding-bottom:14px;${DOTS_UNDER}}
 .col>:last-child{margin-bottom:0}
 .col>.has-pic{display:flex;flex-direction:column;flex-grow:12}
 .has-pic>.pic{flex:1 0 auto}
-.pic-top h3{font-size:23px}
 .col>.pull{padding-top:0}
 [lang=mn] p,p[lang=mn]{text-align:left!important}
 
 /* Topic sections */
 .sec{margin-top:44px}
-.sec-h{display:flex;align-items:baseline;gap:12px;margin:0 0 18px;padding:14px 0 8px;border-bottom:1px solid var(--line);font:900 30px/1.1 ${DISPLAY};letter-spacing:-.01em;color:var(--ink);
-  background:linear-gradient(var(--rule),var(--rule)) 0 0/100% 3px no-repeat,linear-gradient(var(--rule),var(--rule)) 0 5px/100% 1px no-repeat}
-.sec-h small{font:500 11.5px/1.3 ${SANS};color:var(--dim);letter-spacing:.08em;text-transform:uppercase}
-.sec-h a.top{margin-left:auto;font:500 12px/1.3 ${SANS};color:var(--dim)}
+.sec-h{display:flex;position:relative;align-items:baseline;gap:12px;margin:0 0 18px;padding:20px 0 10px;border:0;border-bottom:2px solid var(--rule);font:400 42px/1 ${TITLE};${CRISP};color:var(--ink)}
+.sec-h::before{content:"";position:absolute;inset:0 0 auto;height:8px;background:${CHECK}}
+.sec-h small{${LABEL};color:var(--dim)}
+.sec-h a.top{margin-left:auto;${LABEL};color:var(--dim)}
 .sec-h a.top:hover{color:var(--fg)}
 /* Rows: compact stories in lists (more, search, saved) */
 .list{display:flex;flex-direction:column}
-.list>.row:first-child{border-top:0}
+.list>.row:first-child{border:0}
 .repos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:32px;margin-top:6px;clip-path:inset(0 -20px 0 0)}
-.repo{display:flex;gap:14px;align-items:flex-start;padding:14px 0;border-bottom:1px solid var(--line)}
+.repo{display:flex;gap:14px;align-items:flex-start;padding:14px 0;${DOTS_UNDER}}
 .repo:last-child:nth-child(odd){grid-column:1/-1}
 /* The rule between the columns. Cards on the left draw it outside the grid, where it is clipped. */
 .repos>*{position:relative}
-.repos>*::before{content:"";position:absolute;inset:0 auto -1px -16px;border-left:1px solid var(--line)}
-.repo-n{flex:none;width:30px;font:italic 700 28px/1 ${DISPLAY};color:var(--dim);text-align:right;padding-top:2px}
+.repos>*::before{content:"";position:absolute;inset:0 auto -2px -16px;${DOTS_DOWN}}
+.repo-n{flex:none;width:30px;font:400 42px/.8 ${TITLE};${CRISP};color:var(--dim);text-align:right}
 .repo-body{flex:1;min-width:0}
-.repo h4{font:700 17px/1.3 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;overflow-wrap:anywhere;letter-spacing:-.01em}
 .repo h4 a{color:var(--ink);text-decoration:none}
 .repo h4 a:hover{text-decoration:underline;text-underline-offset:3px}
-.repo-owner{font-weight:400;color:var(--muted)}
+.repo-owner{color:var(--muted)}
 .repo p{margin:5px 0 0;font:400 14.5px/1.45 ${SERIF};color:var(--muted);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 .repo .foot{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px}
 .repo .foot .acts{margin:-4px -6px -4px 0}
-.repo-facts{display:flex;flex-wrap:wrap;gap:4px 16px;font:500 12px/1.4 ${SANS};color:var(--muted)}
+.repo-facts{display:flex;flex-wrap:wrap;gap:4px 16px;${LABEL};color:var(--muted)}
 .repo-facts .lang{display:inline-flex;align-items:center;gap:6px}
-.repo-facts .lang i{width:10px;height:10px;border-radius:50%;display:inline-block}
-.repo-facts .stars{font-weight:700;color:var(--fg)}
-.stacked>.post{padding:14px 0;border-bottom:1px solid var(--line)}
+.repo-facts .lang i{width:10px;height:10px;display:inline-block}
+.repo-facts .stars{color:var(--fg)}
+.stacked>.post{padding:14px 0;${DOTS_UNDER}}
 .stacked>.has-pic{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-auto-rows:auto;column-gap:28px;align-content:start}
 .stacked>.has-pic>*{grid-column:1}
 .stacked>.has-pic>.pic{grid-column:2;grid-row:1/span 9;height:auto;aspect-ratio:auto;min-height:150px;margin:0}
 .post header{display:flex;align-items:center;gap:10px;margin-bottom:10px}
-.post .face{position:relative;flex:none;width:38px;height:38px;border-radius:50%;overflow:hidden;display:grid;place-items:center;background:var(--chip);border:1px solid var(--line);font:italic 700 17px/1 ${DISPLAY};color:var(--muted)}
+.post .face{position:relative;flex:none;width:38px;height:38px;overflow:hidden;display:grid;place-items:center;background:var(--chip);border:1px solid var(--line);font:400 21px/1 ${TITLE};${CRISP};color:var(--muted)}
 .post .face img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .post .who{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.2}
-.post .who b{font:700 15px/1.25 ${SERIF};color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.post .who span{font:500 11.5px/1.3 ${SANS};color:var(--dim);letter-spacing:.02em}
-.post .net{flex:none;align-self:flex-start;font:600 10.5px/1.6 ${SANS};letter-spacing:.08em;text-transform:uppercase;color:var(--dim)}
+.post .who b{font:800 ${HEAD}px/1 ${PIXEL};${CRISP};color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.post .who span{${LABEL};color:var(--dim)}
+.post .net{flex:none;align-self:flex-start;${LABEL};color:var(--dim)}
 .post p{font:400 16px/1.5 ${SERIF};margin:0 0 10px;text-align:left;white-space:pre-line;overflow-wrap:break-word;-webkit-hyphens:auto;hyphens:auto}
 .post p a{color:var(--fg);text-decoration:none}
 .post p a:hover{text-decoration:underline;text-underline-offset:3px}
@@ -267,38 +287,37 @@ figcaption{margin-top:6px;font:400 11px/1.4 ${SANS};color:var(--dim);text-align:
 .quote{display:block;margin:0 0 12px;padding:10px 12px;border:1px solid var(--line);border-left:3px solid var(--rule);background:var(--tint);color:var(--fg);text-decoration:none}
 .quote:hover{border-color:var(--muted);border-left-color:var(--rule)}
 .q-who{display:flex;align-items:center;gap:6px;margin-bottom:5px;font:500 11.5px/1.3 ${SANS};color:var(--dim);min-width:0}
-.q-who img{width:18px;height:18px;border-radius:50%;object-fit:cover}
+.q-who img{width:18px;height:18px;object-fit:cover}
 .q-who b{font:700 13px/1.3 ${SERIF};color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .q-who span{white-space:nowrap}
 .q-text{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:6;overflow:hidden;white-space:pre-line;font:400 14.5px/1.45 ${SERIF};color:var(--fg)}
 .post .meta a{position:static}
-.briefs{margin-top:22px;border-top:1px solid var(--rule)}
+.briefs{margin-top:22px;border-top:2px solid var(--rule)}
 .briefs .cols{margin-top:0}
-.briefs-h{margin:0;padding:8px 0 10px;font:700 11px/1.4 ${SANS};text-transform:uppercase;letter-spacing:.1em;color:var(--muted)}
-.briefs-h::before{content:"\\25A0";margin-right:7px;color:var(--fg)}
-.stacked>.brief{padding:12px 0;border-bottom:1px solid var(--line)}
+.briefs-h{margin:0;padding:8px 0 10px;${LABEL};color:var(--muted)}
+.briefs-h::before{content:"";display:inline-block;width:8px;height:8px;margin-right:8px;background:var(--fg)}
+.stacked>.brief{padding:12px 0;${DOTS_UNDER}}
 .stacked .brief-text{${BRIEF_ROW}}
 .stacked .brief-text:not(:has(p)){${BRIEF_BARE}}
 .stacked .brief-text>:is(h4,p,.foot){margin-top:0;align-self:start}
 .stacked .brief-text>h4{grid-area:h}
 .stacked .brief-text>p{grid-area:p}
 .stacked .brief-text>.foot{grid-area:foot}
-.brief h4{font:600 15.5px/1.3 ${SERIF};display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+.brief h4{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
 .brief p{margin:5px 0 0;font:400 13.5px/1.45 ${SERIF};color:var(--muted);text-align:left;text-wrap:pretty;-webkit-hyphens:auto;hyphens:auto;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 .brief .foot{margin-top:7px}
-.row{display:flex;gap:14px;align-items:flex-start;padding:12px 0;border-top:1px solid var(--line)}
+.row{display:flex;gap:14px;align-items:flex-start;padding:12px 0;${DOTS_OVER}}
 .row .row-text{flex:1;min-width:0}
-.row h4{font-size:16px}
 .row .meta{margin-top:5px}
 .row .pic{width:72px;flex:none;aspect-ratio:1}
-.row .ph{font-size:11px}
+.row .ph{font-size:21px}
 
 .empty{color:var(--muted);font-style:italic}
-.end{margin:44px 0 0;text-align:center;font:600 12px/1 ${SANS};letter-spacing:.3em;color:var(--dim)}
-.pager{display:flex;justify-content:space-between;gap:12px;margin-top:16px;padding-top:12px;border-top:3px double var(--rule);font:600 12px/1.4 ${SANS};text-transform:uppercase;letter-spacing:.08em}
+.end{margin:44px 0 0;text-align:center;${LABEL};color:var(--dim)}
+.pager{display:flex;justify-content:space-between;gap:12px;margin-top:16px;padding-top:12px;border-top:2px solid var(--rule);${LABEL}}
 .pager a:hover{text-decoration:underline}
 footer{margin-top:40px;padding-top:16px;border-top:1px solid var(--line);color:var(--muted);font:400 12.5px/1.6 ${SANS};text-align:center}
-footer .logo{display:block;font-size:34px;margin-bottom:8px;color:var(--fg)}
+footer .logo{display:block;font-size:43px;margin-bottom:8px;color:var(--fg)}
 footer a{text-decoration:underline;text-underline-offset:2px}
 footer details{margin-top:8px}
 footer details summary{cursor:pointer}
@@ -307,23 +326,22 @@ footer details summary{cursor:pointer}
 .ok{color:var(--tech)} .err{color:var(--red)}
 
 /* Inner pages */
-.intro{padding:26px 0 18px;margin-bottom:8px;border-bottom:1px solid var(--line)}
-.intro h1{margin:0;font:700 40px/1.1 ${SERIF};letter-spacing:-.015em;color:var(--ink)}
+.intro{padding:26px 0 18px;margin-bottom:8px;${DOTS_UNDER}}
+.intro h1{margin:0;font:400 63px/1 ${TITLE};${CRISP};color:var(--ink)}
 .intro p{margin:8px 0 0;color:var(--muted);font:400 13.5px/1.5 ${SANS}}
-h2{font:700 15px/1.3 ${SANS};margin:36px 0 12px;padding-top:9px;border-top:2px solid var(--rule)}
-h2 small{color:var(--dim);font-weight:500;font-size:12px;margin-left:6px;letter-spacing:.04em;text-transform:uppercase}
+h2{font:400 ${HEAD}px/1 ${PIXEL};${CRISP};margin:36px 0 12px;padding-top:9px;border-top:2px solid var(--rule)}
+h2 small{${LABEL};color:var(--dim);margin-left:6px}
 .simple ol{list-style:none;margin:0;padding:0;columns:2 320px;column-gap:32px}
-.simple li{padding:10px 0;border-bottom:1px solid var(--line);break-inside:avoid;font-size:18px}
+.simple li{padding:10px 0;${DOTS_UNDER};break-inside:avoid;font-size:18px}
 .simple li a{font-weight:600}
 .simple li a:hover{text-decoration:underline}
-.simple li span{font:500 11px/1 ${SANS};letter-spacing:.06em;margin-left:6px}
+.simple li span{${LABEL};margin-left:6px}
 .sec .simple li span{color:var(--muted)}
 
 /* Like / save / hide sit at the end of the source line. With a mouse they
    appear when the story is hovered or focused; a liked or saved mark always shows. */
 .acts{position:relative;z-index:2;display:flex;gap:2px;flex:none}
 .acts button{appearance:none;border:0;background:transparent;color:var(--dim);width:28px;height:28px;cursor:pointer;display:grid;place-items:center;padding:0}
-.acts svg{width:15px;height:15px}
 @media (hover:hover){
   .acts button{opacity:0}
   .story:hover .acts button,.story:focus-within .acts button,.acts button[aria-pressed=true]{opacity:1}
@@ -332,19 +350,20 @@ h2 small{color:var(--dim);font-weight:500;font-size:12px;margin-left:6px;letter-
 .acts button:focus-visible{outline:2px solid var(--link);outline-offset:1px}
 .acts [data-k=like][aria-pressed=true]{color:var(--red)}
 .acts [data-k=save][aria-pressed=true]{color:var(--link)}
-.acts [aria-pressed=true] svg{fill:currentColor}
+.acts .in{opacity:0}
+.acts [aria-pressed=true] .in{opacity:1}
 .row>.acts{margin:0 -6px 0 0}
 .is-read h3 a,.is-read h4 a,li.is-read>a{color:var(--muted)}
 .is-read .pic{opacity:.75}
-.undo{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 0;border-top:1px dashed var(--line);color:var(--dim);font:400 13px/1.4 ${SANS}}
-.undo button{appearance:none;border:1px solid var(--line);background:transparent;color:var(--fg);font:600 11px/1 ${SANS};text-transform:uppercase;letter-spacing:.08em;padding:7px 12px;cursor:pointer}
+.undo{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 0;${DOTS_OVER};color:var(--dim);font:400 13px/1.4 ${SANS}}
+.undo button{appearance:none;border:1px solid var(--line);background:transparent;color:var(--fg);${LABEL};padding:5px 12px;cursor:pointer}
 .sform{display:flex;gap:0;margin:18px 0 10px;border-bottom:2px solid var(--rule)}
 .sform input{flex:1;min-width:0;font:400 22px/1.3 ${SERIF};padding:10px 0;border:0;background:transparent;color:var(--fg)}
 .sform input:focus{outline:none}
-.sform button,.btn{appearance:none;font:700 11.5px/1 ${SANS};text-transform:uppercase;letter-spacing:.1em;padding:12px 18px;border:0;background:var(--fg);color:var(--bg);cursor:pointer}
+.sform button,.btn{appearance:none;${LABEL};padding:10px 18px;border:0;background:var(--fg);color:var(--bg);cursor:pointer}
 .sform button{align-self:center}
 .stack{display:flex;flex-direction:column;gap:14px}
-.tabs{display:flex;gap:22px;margin:4px 0 6px;border-bottom:1px solid var(--line);font:600 12px/1 ${SANS};text-transform:uppercase;letter-spacing:.08em}
+.tabs{display:flex;gap:22px;margin:4px 0 6px;border-bottom:1px solid var(--line);${LABEL}}
 .tabs a{padding:12px 0;color:var(--muted);border-bottom:2px solid transparent;margin-bottom:-1px}
 .tabs a[aria-current]{color:var(--fg);border-color:var(--rule)}
 .panel{padding:4px 0}
@@ -354,24 +373,23 @@ h2 small{color:var(--dim);font-weight:500;font-size:12px;margin-left:6px;letter-
 /* Trends: the name of the week beside a table of names set like stock prices, then a small
    chart per section, all in ink. */
 .tr-page{margin-top:22px}
-.tr-page~section .sec-h{border-top:0}
 .tr-page~section .sec-h small{margin-left:0}
 .tr-page+section,.tr-page~section{margin-top:44px}
 .tr-top{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr)}
 .tr-top.solo{grid-template-columns:minmax(0,1fr)}
-.tr-lead{padding-right:28px;border-right:1px solid var(--line)}
+.tr-lead{padding-right:28px;border-right:2px solid;border-image:${dots("180deg")} 0 2 0 0}
 .tr-names{padding-left:28px}
 .tr-top.solo .tr-names{padding-left:0}
-.tr-lead h2{margin:6px 0 0;padding:0;border:0;font:900 clamp(44px,7vw,84px)/1 ${DISPLAY};letter-spacing:-.025em;color:var(--ink);overflow-wrap:anywhere}
-.tr-lead .deck{margin:14px 0 0;padding-bottom:16px;border-bottom:3px double var(--rule);font:italic 400 20px/1.4 ${SERIF};color:var(--muted);text-wrap:balance}
+.tr-lead h2{margin:6px 0 0;padding:0;border:0;font:400 86px/.95 ${PLATE};${CRISP};color:var(--ink);overflow-wrap:anywhere}
+.tr-lead .deck{margin:14px 0 0;padding-bottom:16px;border-bottom:2px solid var(--rule);font:italic 400 20px/1.4 ${SERIF};color:var(--muted);text-wrap:balance}
 .tr-lead ul{margin:0;padding:0;list-style:none}
 .tr-lead li{padding:12px 0;border-bottom:1px solid var(--line);font:600 18px/1.28 ${SERIF};text-wrap:pretty}
 .tr-lead li:last-child{border-bottom:0;padding-bottom:0}
 .tr-lead a:hover,.tr-quotes a:hover{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px}
-.tr-names h2{margin:0;padding:6px 0 7px;border:0;border-top:3px solid var(--rule);border-bottom:1px solid var(--rule);font:700 12px/1.4 ${SANS};letter-spacing:.1em;text-transform:uppercase;text-align:center}
+.tr-names h2{margin:0;padding:6px 0 7px;border:0;border-top:4px solid var(--rule);border-bottom:2px solid var(--rule);${LABEL};text-align:center}
 .tr-quotes{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums lining-nums}
 .tr-quotes th,.tr-quotes td{padding:6px 0;border-bottom:1px solid var(--line);text-align:right;font:400 16px/1.35 ${SERIF}}
-.tr-quotes thead th{padding:7px 0 5px;border-bottom-color:var(--rule);font:500 10.5px/1.3 ${SANS};letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.tr-quotes thead th{padding:7px 0 5px;border-bottom-color:var(--rule);${LABEL};color:var(--muted)}
 .tr-quotes th:first-child{text-align:left}
 .tr-quotes tbody th{font-weight:700}
 .tr-quotes td+td{color:var(--muted)}
@@ -379,12 +397,12 @@ h2 small{color:var(--dim);font-weight:500;font-size:12px;margin-left:6px;letter-
 .tr-note{margin:10px 0 0;font:italic 400 13px/1.45 ${SERIF};color:var(--muted)}
 .tr-charts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:26px 36px}
 .tr-chart{position:relative;display:flex;flex-direction:column}
-.tr-chart:not(:nth-child(4n+1))::before{content:"";position:absolute;inset:0 auto 0 -18px;border-left:1px solid var(--line)}
+.tr-chart:not(:nth-child(4n+1))::before{content:"";position:absolute;inset:0 auto 0 -18px;${DOTS_DOWN}}
 .tr-chart h3{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin:0 0 10px;font:700 16px/1.25 ${SERIF}}
-.tr-chart h3 b{font:900 24px/1 ${DISPLAY};font-variant-numeric:lining-nums}
+.tr-chart h3 b{font:400 42px/.8 ${TITLE};${CRISP}}
 .tr-chart .bars{margin-top:auto;display:flex;align-items:flex-end;gap:2px;height:72px;border-bottom:1px solid var(--rule)}
-.tr-chart .bars i{flex:1;background:var(--fg)}
-.tr-chart figcaption{display:flex;justify-content:space-between;margin-top:5px;font:400 11px/1.4 ${SANS};color:var(--muted)}
+.tr-chart .bars i{flex:1;background:${CHECK}}
+.tr-chart figcaption{display:flex;justify-content:space-between;margin-top:5px;color:var(--muted)}
 .tr-ledger{margin:0;padding:0;list-style:none;columns:2;column-gap:40px;column-rule:1px solid var(--line)}
 .tr-ledger li{display:flex;align-items:baseline;gap:8px;padding:5px 0;break-inside:avoid;font:400 17px/1.35 ${SERIF};font-variant-numeric:tabular-nums lining-nums}
 .tr-ledger i{flex:1;border-bottom:1px dotted var(--dim)}
@@ -392,7 +410,7 @@ h2 small{color:var(--dim);font-weight:500;font-size:12px;margin-left:6px;letter-
 @media (max-width:900px){
   .tr-charts{grid-template-columns:repeat(2,minmax(0,1fr))}
   .tr-chart:nth-child(odd)::before{content:none}
-  .tr-chart:nth-child(even)::before{content:"";position:absolute;inset:0 auto 0 -18px;border-left:1px solid var(--line)}
+  .tr-chart:nth-child(even)::before{content:"";position:absolute;inset:0 auto 0 -18px;${DOTS_DOWN}}
 }
 @media (max-width:700px){
   .tr-top{grid-template-columns:minmax(0,1fr)}
@@ -407,6 +425,12 @@ h2 small{color:var(--dim);font-weight:500;font-size:12px;margin-left:6px;letter-
 .note{color:var(--dim);font:400 13px/1.5 ${SANS}}
 .err-msg{color:var(--red);font:400 14px/1.4 ${SANS}}
 
+/* The nameplate and the lead lose a dot's width where there isn't room for it. */
+@media (max-width:1100px){
+  .logo{font-size:86px}
+  .story.lead h3{font-size:${px(FRONT_DOTS - 1)}}
+}
+
 /* Narrower: the lead's picture goes above its text, and the columns close up. */
 @media (max-width:960px){
   .lead{display:flex;flex-direction:column}
@@ -419,13 +443,14 @@ h2 small{color:var(--dim);font-weight:500;font-size:12px;margin-left:6px;letter-
   .lead .lead-text:has(p){${LEAD_ROW}}
   .lead.foot-r .lead-text:has(p){${LEAD_ROW_R}}
   .lead .lead-text>p{grid-area:p;display:flow-root;margin-top:0;text-align:left}
-  .logo{font-size:60px}
-  .ear{max-width:150px;font-size:10.5px}
-  .ear b{font-size:13.5px}
   .cols{column-gap:24px}
   .col+.col::before{left:-12px}
-  .col .story h3{font-size:18px}
   .col .thumb{width:64px}
+}
+/* No room for the ears. */
+@media (max-width:900px){
+  .plate{grid-template-columns:minmax(0,1fr);padding:0 0 8px}
+  .ear{display:none}
 }
 /* Too narrow for three columns: everything runs full width, one story under another. */
 @media (max-width:760px){
@@ -453,59 +478,58 @@ h2 small{color:var(--dim);font-weight:500;font-size:12px;margin-left:6px;letter-
 @media (max-width:640px){
   .wrap{padding:0 16px 48px}
   .mast{padding-top:2px}
-  .plate{grid-template-columns:minmax(0,1fr);padding:0 0 8px}
-  .ear{display:none}
-  .logo{font-size:44px}
-  .small .logo{font-size:36px}
+  .logo,.small .logo{font-size:43px}
   .mast-right a.txt{display:none}
-  .folio{grid-template-columns:auto 1fr;font-size:10px}
-  .folio>:nth-child(2){text-align:right;font-size:12px}
+  .folio{grid-template-columns:auto 1fr}
+  .folio>:nth-child(2){text-align:right}
   .folio>:last-child{display:none}
   .sections small{display:none}
   .sections{justify-content:flex-start;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;gap:20px;padding:10px 0}
   .sections::-webkit-scrollbar{display:none}
   .lead figure{margin:0 -16px 12px}
-  .story.lead h3{font-size:30px}
+  .story.lead h3{font-size:${px(2)}}
   .lead .lead-text:has(p),.lead.no-pic .lead-text:has(p),.lead.no-pic.foot-r .lead-text:has(p),.lead.foot-r .lead-text:has(p){display:block}
   .lead .lead-text>p,.lead.no-pic .lead-text>p{margin-top:14px;font-size:16.5px;text-align:left;text-wrap:pretty}
-  .sec-h{font-size:26px;flex-wrap:wrap;row-gap:2px}
-  .pull blockquote{font-size:20px}
+  .sec-h{flex-wrap:wrap;row-gap:2px}
   .strips>.story,.strips>.foot-r,.strips>.bare{display:block}
   .strips p{margin-top:7px}
   .stacked>.has-pic,.stacked .brief-text{display:block}
   .stacked .brief-text>*+*{margin-top:6px!important}
   .stacked>.has-pic>.pic{height:auto;aspect-ratio:16/9}
-  .story h3{font-size:19px}
-  .intro h1{font-size:32px}
+  .intro h1{font-size:42px}
+  .tr-lead h2{font-size:43px}
   .thumb{width:84px}
 }
 
 /* Motion. The page is otherwise static, like print. The one exception: on the first page
-   of a visit the nameplate inks in and the folio rules run out from the centre (class
-   printed, set in HEAD_SCRIPT, turns it off for later pages). Skipped with reduced motion. */
-@keyframes press{from{opacity:0;filter:blur(7px);transform:scale(1.03)}60%{opacity:1}to{opacity:1;filter:none;transform:none}}
-@keyframes run{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+   of a visit the nameplate comes off the printer a row at a time (class printed, set in
+   HEAD_SCRIPT, turns it off for later pages). Skipped with reduced motion. */
+@keyframes print{from{clip-path:inset(0 0 100%)}to{clip-path:inset(0)}}
 @media (prefers-reduced-motion: no-preference){
-  :root:not(.printed) .logo{animation:press 1.1s ${EASE_INK} both}
-  :root:not(.printed) .folio{position:relative;border-top-color:transparent;border-bottom-color:transparent}
-  :root:not(.printed) .folio::before,:root:not(.printed) .folio::after{content:"";position:absolute;left:0;right:0;transform-origin:center;animation:run .9s .15s ${EASE_RULE} both}
-  :root:not(.printed) .folio::before{top:-1px;height:1px;background:var(--rule)}
-  :root:not(.printed) .folio::after{bottom:-4px;height:4px;background:linear-gradient(var(--rule) 0 1px,transparent 1px 3px,var(--rule) 3px 4px)}
+  :root:not(.printed) .mast .logo{animation:print .7s steps(22) both}
 }
 `;
 
+// Icons drawn as dots: # is always printed, + is filled in when the button is pressed.
+function icon(rows: string[], cls = ""): string {
+  const runs = (dot: string) =>
+    rows.flatMap((row, y) => [...row.matchAll(new RegExp(`[${dot}]+`, "g"))].map((m) => `M${m.index} ${y}h${m[0].length}v1h-${m[0].length}z`)).join("");
+  const inside = runs("+");
+  return `<svg${cls && ` class="${cls}"`} viewBox="0 0 9 9"><path d="${runs("#")}"/>${inside && `<path class="in" d="${inside}"/>`}</svg>`;
+}
+
 const ICON = {
-  search: `<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>`,
-  trends: `<svg viewBox="0 0 24 24"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg>`,
-  saved: `<svg viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4.5L6 21z"/></svg>`,
-  like: `<svg viewBox="0 0 24 24"><path d="M12 20s-7.5-4.6-9.2-9.3C1.7 7.6 3.8 4.5 7 4.5c2 0 3.4 1.1 5 3 1.6-1.9 3-3 5-3 3.2 0 5.3 3.1 4.2 6.2C19.5 15.4 12 20 12 20z"/></svg>`,
-  hide: `<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>`,
-  moon: `<svg class="moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg>`,
-  sun: `<svg class="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>`,
+  search: icon([".####....", "#....#...", "#....#...", "#....#...", "#....#...", ".####....", ".....##..", "......##.", ".......##"]),
+  trends: icon([".....####", ".......##", "......#.#", ".....#..#", "....#....", "#..#.....", "##.#.....", ".##......", "........."]),
+  saved: icon([".#######.", ".#+++++#.", ".#+++++#.", ".#+++++#.", ".#+++++#.", ".#++#++#.", ".#+#.#+#.", ".##...##.", ".#.....#."]),
+  like: icon([".........", ".##...##.", "#++#.#++#", "#+++#+++#", "#+++++++#", ".#+++++#.", "..#+++#..", "...#+#...", "....#...."]),
+  hide: icon([".........", ".#.....#.", "..#...#..", "...#.#...", "....#....", "...#.#...", "..#...#..", ".#.....#.", "........."]),
+  moon: icon(["...###...", "..##.....", ".##......", ".##......", ".##......", ".###.....", "..###..#.", "...#####.", "....###.."], "moon"),
+  sun: icon(["....#....", ".#.....#.", "...###...", "..#####..", "#.#####.#", "..#####..", "...###...", ".#.....#.", "....#...."], "sun"),
 };
 
 // Runs in <head> before first paint: applies the saved light/dark choice, and marks every
-// page after the first one of a visit as "printed" so the nameplate isn't inked again.
+// page after the first one of a visit as "printed" so the nameplate isn't printed again.
 const HEAD_SCRIPT = `<script>try{var r=document.documentElement,t=localStorage.getItem('theme');if(t==='light'||t==='dark')r.dataset.theme=t;if(sessionStorage.getItem('printed'))r.classList.add('printed');else sessionStorage.setItem('printed','1')}catch(e){}</script>`;
 // Light/dark switch. The page is light until the reader picks dark; the
 // choice is kept in localStorage and applied in <head> before first paint.
@@ -592,8 +616,8 @@ function page(title: string, body: string, o: PageOpts = {}): string {
 <meta name="color-scheme" content="light">
 <link rel="alternate" type="application/rss+xml" title="news.tseku.dev" href="/feed.xml">
 ${view.signedIn && o.listing ? "" : listingTags(listing)}<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,900;1,600&family=UnifrakturMaguntia&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;0,8..60,700;1,8..60,400&display=swap" rel="stylesheet">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='2' fill='%23121212'/%3E%3Ctext x='8' y='12.5' font-family='Georgia,serif' font-weight='700' font-size='12' text-anchor='middle' fill='%23fbfaf6'%3ET%3C/text%3E%3C/svg%3E">
+<link href="https://fonts.googleapis.com/css2?family=Handjet:wght@400;800&family=Jacquard+12&family=Jacquard+24&family=Jersey+10&family=Libre+Franklin:wght@400;500&family=Playfair+Display:wght@900&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;0,8..60,700;1,8..60,400&display=swap" rel="stylesheet">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' shape-rendering='crispEdges'%3E%3Cpath fill='%23121212' d='M1 0h14v1h1v14h-1v1H1v-1H0V1h1z'/%3E%3Cpath fill='%23fbfaf6' d='M3 3h10v3h-2V5H9v7h1v1H6v-1h1V5H5v1H3z'/%3E%3C/svg%3E">
 ${HEAD_SCRIPT}${o.head ?? ""}<style>${CSS}</style></head><body>
 <header class="mast${o.big ? "" : " small"}"><div class="wrap" style="padding-bottom:0">
 <div class="util"><span class="util-l"><a href="/">Today's paper</a> · <a href="/archive">Archive</a></span>${tools(view, o.here ?? "")}</div>
@@ -692,33 +716,36 @@ function bodyText(it: Ranked): { chars: number; height: (size: number, line: num
 // How to set a lead with a picture: the headline's size, and the picture's share of the page
 // width, at which a 1200x630 picture, the usual size, is about as tall as the text beside it and
 // the headline's lines are about full. Estimated; CSS stretches the picture over the difference.
-const FRONT_H = [54, 64, 76];
+// Sizes are in px per dot.
 const SHORT_H = 20; // a headline this short is set larger
-function fitLead(it: Ranked, sizes: number[], p: number): { share: number; h: number } {
-  let best = { share: 0.5, h: sizes[0], off: Infinity };
+const WORD_BREAKS = 1.08; // a large headline's lines break at words, so count them a little wider than they are
+function fitLead(it: Ranked, sizes: number[], p: number): { share: number; dots: number } {
+  let best = { share: 0.5, dots: sizes[0], off: Infinity };
+  const head = headEms(it.title) * WORD_BREAKS;
   const text = bodyText(it);
-  for (const h of text.chars < LEAD_TEXT || it.title.length < SHORT_H ? sizes : sizes.slice(0, 1))
+  for (const dots of text.chars < LEAD_TEXT || it.title.length < SHORT_H ? sizes : sizes.slice(0, 1))
     for (let share = 0.18; share < 0.63; share += 0.02) {
       const col = PAGE_W * (1 - share) - 28;
-      // A headline's lines break at words, so count them a little wider than they are.
-      const rows = lines(it.title, h * 1.08, col);
-      const tall = 53 + rows * h * 1.06 + (text.chars ? 14 + text.height(p, p * 1.5, col) : 0);
-      const ragged = text.chars && it.title.length >= SHORT_H ? 0 : col - (it.title.length * h * 0.43) / rows;
+      const h = dots * DOT;
+      const n = rows(head, h, col);
+      const tall = 58 + n * h * LEAD_LINE + (text.chars ? 14 + text.height(p, p * 1.5, col) : 0);
+      const ragged = text.chars && it.title.length >= SHORT_H ? 0 : col - (it.title.length * h * 0.36) / n;
       const off = Math.abs(tall - (PAGE_W * share * 630) / 1200) + Math.max(0, ragged) * 0.3;
-      if (off < best.off) best = { share: Math.round(share * 100) / 100, h, off };
+      if (off < best.off) best = { share: Math.round(share * 100) / 100, dots, off };
     }
   return best;
 }
 
 // How to set a lead across the page: the headline's width against the summary's at which the two
 // end about level, and whether the source goes under the summary.
-function split(it: Ranked, width: number, size: number, p: number, side?: boolean): { a: number; footR: boolean } {
+function split(it: Ranked, width: number, dots: number, p: number, side?: boolean): { a: number; footR: boolean } {
   let best = { a: 1, footR: side ?? false, off: Infinity };
-  const head = ems(it.title) * 1.08;
+  const head = headEms(it.title) * WORD_BREAKS;
+  const size = dots * DOT;
   const text = bodyText(it);
   for (let share = 0.4; share < 0.67; share += 0.02) {
     const w = (width - 28) * share;
-    const left = 19 + rows(head, size, w) * size * 1.06;
+    const left = 25 + rows(head, size, w) * size * LEAD_LINE;
     const right = Math.max(3 * p * 1.5, text.height(p, p * 1.5, width - 28 - w, 4)); // a drop cap is three lines tall
     const off = Math.abs(Math.abs(left - right) - 31) + Math.abs(share - 0.5) * 10;
     if (off < best.off && (side ?? left > right) === left > right) best = { a: Math.round((share / (1 - share)) * 100) / 100, footR: left > right, off };
@@ -726,18 +753,20 @@ function split(it: Ranked, width: number, size: number, p: number, side?: boolea
   return best;
 }
 
+const TAIL = /^\p{P}*[QДЦЩgjpqyдруүфцщ([{@]/u; // a drop cap that hangs well below the line
+
 // The lead of a page or section: the headline and summary (with a drop cap) beside a large
 // picture.
 function lead(it: Ranked, showTopic: boolean, view: View): string {
   const m = markAttrs(it, view);
   const fig = it.image ? `<figure>${pic(it, true)}</figure>` : "";
-  const fit = it.image ? fitLead(it, showTopic ? FRONT_H : [32], showTopic ? 19 : 16.5) : undefined;
+  const fit = it.image ? fitLead(it, showTopic ? [FRONT_DOTS, FRONT_DOTS + 1] : [SEC_DOTS], showTopic ? 19 : 16.5) : undefined;
   // Across the page, the headline gets --a fr to the summary's 1 (--n when it's narrow).
-  const wide = split(it, PAGE_W, showTopic ? FRONT_H[0] : 32, 18);
-  const narrow = split(it, 720, showTopic ? 42 : 27, showTopic ? 18 : 16.5, it.image ? undefined : wide.footR);
+  const wide = split(it, PAGE_W, showTopic ? FRONT_DOTS : SEC_DOTS, 18);
+  const narrow = split(it, 720, showTopic ? FRONT_DOTS - 1 : SEC_DOTS, showTopic ? 18 : 16.5, it.image ? undefined : wide.footR);
   const footR = it.image ? narrow.footR : wide.footR;
-  const share = ` style="${fit ? `--pic:${fit.share};--h:${fit.h};` : ""}--a:${wide.a}fr;--n:${narrow.a}fr"`;
-  return `<article class="story lead t-${it.topic}${it.image ? "" : " no-pic"}${footR ? " foot-r" : ""}${m.cls}"${m.data}${share}><div class="lead-text"><div class="hd">${kicker(it, showTopic)}${headline(it, "h3")}</div>${summary(it)}
+  const share = ` style="${fit ? `--pic:${fit.share};--h:${fit.dots};` : ""}--a:${wide.a}fr;--n:${narrow.a}fr"`;
+  return `<article class="story lead t-${it.topic}${it.image ? "" : " no-pic"}${footR ? " foot-r" : ""}${TAIL.test(summaryText(it)) ? " tail" : ""}${m.cls}"${m.data}${share}><div class="lead-text"><div class="hd">${kicker(it, showTopic)}${headline(it, "h3")}</div>${summary(it)}
 <div class="foot">${meta(it)}${acts(it, view)}</div></div>${fig}</article>`;
 }
 
@@ -749,7 +778,7 @@ function story(it: Ranked, o: { pic?: "top" | "thumb" | "none"; showTopic?: bool
   const text = bodyText(it);
   const half = PAGE_W / 2 - 14;
   const picHtml = p === "top" ? pic(it) : p === "thumb" ? pic(it, false, " thumb") : "";
-  return `<article class="story t-${it.topic}${p === "top" ? " pic-top has-pic" : ""}${!text.chars ? " bare" : lines(it.title, 20, half) * 24 + 13 > text.height(16, 23.2, half) ? " foot-r" : ""}${m.cls}"${m.data}>${picHtml}<div class="hd">${kicker(it, o.showTopic ?? false)}${headline(it, "h3")}</div>${summary(it)}
+  return `<article class="story t-${it.topic}${p === "top" ? " pic-top has-pic" : ""}${!text.chars ? " bare" : rows(headEms(it.title), HEAD, half) * HEAD + 18 > text.height(16, 23.2, half) ? " foot-r" : ""}${m.cls}"${m.data}>${picHtml}<div class="hd">${kicker(it, o.showTopic ?? false)}${headline(it, "h3")}</div>${summary(it)}
 <div class="foot">${meta(it)}${acts(it, view)}</div></article>`;
 }
 
@@ -762,23 +791,22 @@ interface Block {
 const TEXT_GIVE = 18;
 const PIC_GIVE = 120; // a picture is cropped a little less or more
 
-const RULE = 29; // the padding, rule and margin under each item in a column
+const RULE = 30; // the padding, rule and margin under each item in a column
 const ACTS = 92; // the width of like / save / hide
 const footEms = (it: Ranked) =>
   ems([it.meta, host(it.url), ...(it.also ?? []), ...(it.related ?? []), namesThread(it) && "Discussion"].filter(Boolean).join(" · "));
 
 function storyBlock(it: Ranked, o: { pic?: "top" | "thumb" | "none"; showTopic?: boolean }, view: View): Block {
   const pic = it.image ? o.pic : "none";
-  const size = pic === "top" ? 23 : 20;
-  const head = ems(it.title);
+  const head = headEms(it.title);
   const text = bodyText(it);
   const foot = footEms(it);
   return {
     html: story(it, o, view),
     give: pic === "top" ? PIC_GIVE : TEXT_GIVE,
     height: (w) => {
-      const title = 20 + rows(head, size, pic === "thumb" ? w - 110 : w) * size * 1.2;
-      const body = text.chars ? 7 + text.height(15, 21.75, w) : 0;
+      const title = 25 + rows(head, HEAD, pic === "thumb" ? w - 110 : w) * HEAD;
+      const body = text.chars ? 9 + text.height(15, 21.75, w) : 0;
       return (pic === "top" ? (w * 630) / 1200 + 10 : 0) + Math.max(title + body, pic === "thumb" ? 104 : 0) + 9 + 18 * rows(foot, 12.5, w - (view.signedIn ? ACTS : 0)) + RULE;
     },
   };
@@ -833,14 +861,14 @@ function brief(it: Ranked, view: View): string {
 function briefs(list: Ranked[], label: string, view: View): string {
   if (!list.length) return "";
   const blocks = list.map((it): Block => {
-    const head = ems(it.title);
+    const head = headEms(it.title);
     const text = ems(summaryText(it));
     const foot = ems([srcName(it), it.meta, host(it.url)].join(" · "));
     return {
       html: brief(it, view),
       give: TEXT_GIVE,
       height: (w) =>
-        Math.min(3, rows(head, 15.5, w)) * 20.15 + 5 * Number(!!text) + Math.min(2, rows(text, 13.5, w)) * 19.6 +
+        Math.min(3, rows(head, HEAD, w)) * HEAD + 5 * Number(!!text) + Math.min(2, rows(text, 13.5, w)) * 19.6 +
         7 + 18 * rows(foot, 12.5, w - (view.signedIn ? ACTS : 0)) + RULE,
     };
   });
@@ -976,7 +1004,7 @@ function pullQuote(it?: Ranked): Block | undefined {
   const text = clip(it.title, 180);
   const face = it.avatar ? `<img src="${esc(it.avatar)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()">` : "";
   const html = `<figure class="pull"><blockquote><a href="${esc(it.url)}" target="_blank" rel="noopener">${esc(text)}</a></blockquote><figcaption>${face}${esc(it.by ?? srcName(it))} <span>${esc(it.meta ?? "")}</span></figcaption></figure>`;
-  return { html, give: TEXT_GIVE, height: (w) => 75 + lines(text, 22, w) * 28.2 + RULE };
+  return { html, give: TEXT_GIVE, height: (w) => 81 + rows(headEms(text) * WORD_BREAKS, SEC_DOTS * DOT, w) * SEC_DOTS * DOT * LEAD_LINE + RULE };
 }
 
 function roman(n: number): string {
@@ -1022,7 +1050,7 @@ function post(it: Ranked, view: View): Block {
     html,
     give: it.image ? PIC_GIVE : TEXT_GIVE,
     height: (w) =>
-      48 + para(text, 16, w) * 24 + 10 + (it.image ? (w * 9) / 16 + 10 : 0) + (it.quote ? 57 + Math.min(6, para(quoted, 14.5, w - 28)) * 21 : 0) + 24 + RULE,
+      57 + para(text, 16, w) * 24 + 10 + (it.image ? (w * 9) / 16 + 10 : 0) + (it.quote ? 57 + Math.min(6, para(quoted, 14.5, w - 28)) * 21 : 0) + 24 + RULE,
   };
 }
 

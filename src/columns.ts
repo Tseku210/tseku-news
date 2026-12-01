@@ -24,6 +24,8 @@ export function lines(text: string, size: number, width: number): number {
 // The same in two steps, for a text that is set at many widths: how long it is, in ems, and the
 // lines that takes.
 export const ems = (text: string) => text.length * (/[Ѐ-ӿ]/.test(text) ? 0.53 : 0.465);
+// The length of a headline, which is set in pixel faces: narrower, and Cyrillic about as wide as Latin.
+export const headEms = (text: string) => text.length * 0.38;
 export const rows = (length: number, size: number, width: number) => Math.ceil((length * size) / width);
 
 // The first of `counts` that gives level columns; undefined when none does. `give` is how far an
