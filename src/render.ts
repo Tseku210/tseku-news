@@ -303,7 +303,8 @@ figcaption{margin-top:6px;${LABEL};color:var(--dim);text-align:right}
 .stacked .brief-text>h4{grid-area:h}
 .stacked .brief-text>p{grid-area:p}
 .stacked .brief-text>.foot{grid-area:foot}
-.brief h4{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+/* At line-height 1 the hover underline hangs 1px below the last line, where the clamp would clip it. The padding keeps it inside and the margin gives the space back. */
+.brief h4{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;padding-bottom:2px;margin-bottom:-2px}
 .brief p{margin:5px 0 0;font:400 13.5px/1.45 ${SERIF};color:var(--muted);text-align:left;text-wrap:pretty;-webkit-hyphens:auto;hyphens:auto;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 .brief .foot{margin-top:7px}
 .row{display:flex;gap:14px;align-items:flex-start;padding:12px 0;${DOTS_OVER}}
