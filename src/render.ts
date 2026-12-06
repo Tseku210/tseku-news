@@ -665,8 +665,6 @@ function meta(it: Ranked): string {
   const bits: string[] = [];
   if (it.meta) bits.push(`<span class="rt">${url ? esc(it.meta).replace(COMMENTS, link) : esc(it.meta)}</span>`);
   if (!sameAsSource(it)) bits.push(esc(host(it.url)));
-  if (it.also?.length) bits.push(`Also in ${it.also.map((s) => esc(srcById.get(s)?.name ?? s)).join(", ")}`);
-  if (it.related?.length) bits.push(`Also covered by ${it.related.map((s) => esc(srcById.get(s)?.name ?? s)).join(", ")}`);
   if (namesThread(it)) bits.push(link("Discussion"));
   return `<div class="meta">${bits.join(" · ")}</div>`;
 }
@@ -687,8 +685,21 @@ function markAttrs(it: Item, view: View): { cls: string; data: string } {
   return { cls: m?.read ? " is-read" : "", data: ` data-u="${esc(it.url)}"${lang}` };
 }
 
-const kicker = (it: Ranked, showTopic: boolean) =>
-  `<div class="kick">${showTopic ? `${esc(shortLabel(it.topic))} <span>· ${esc(srcName(it))}</span>` : esc(srcName(it))}</div>`;
+// The other sources that ran the story, whether the same link or their own piece.
+const otherSources = (it: Ranked) =>
+  [...new Set([...(it.also ?? []), ...(it.related ?? [])])].map((s) => srcById.get(s)?.name ?? s).filter((n) => n !== srcName(it));
+const KICK_EXTRA = 2; // more than this many other sources is counted, not named
+function kicker(it: Ranked, showTopic: boolean): string {
+  const others = otherSources(it);
+  const named = others.slice(0, KICK_EXTRA).map((n) => ` · ${esc(n)}`).join("");
+  const more = others.length > KICK_EXTRA ? ` +${others.length - KICK_EXTRA}` : "";
+  const title = others.length ? ` title="Also covered by ${esc(others.join(", "))}"` : "";
+  const rest = `${named}${more}`;
+  const body = showTopic
+    ? `${esc(shortLabel(it.topic))} <span>· ${esc(srcName(it))}${rest}</span>`
+    : `${esc(srcName(it))}${rest && `<span>${rest}</span>`}`;
+  return `<div class="kick"${title}>${body}</div>`;
+}
 const headline = (it: Ranked, tag: "h3" | "h4") =>
   `<${tag}><a href="${esc(it.url)}" target="_blank" rel="noopener">${esc(it.title)}</a></${tag}>`;
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 3).replace(/\s+\S*$/, "")}…` : s);
@@ -795,7 +806,7 @@ const PIC_GIVE = 120; // a picture is cropped a little less or more
 const RULE = 30; // the padding, rule and margin under each item in a column
 const ACTS = 92; // the width of like / save / hide
 const footEms = (it: Ranked) =>
-  ems([it.meta, host(it.url), ...(it.also ?? []), ...(it.related ?? []), namesThread(it) && "Discussion"].filter(Boolean).join(" · "));
+  ems([it.meta, host(it.url), namesThread(it) && "Discussion"].filter(Boolean).join(" · "));
 
 function storyBlock(it: Ranked, o: { pic?: "top" | "thumb" | "none"; showTopic?: boolean }, view: View): Block {
   const pic = it.image ? o.pic : "none";

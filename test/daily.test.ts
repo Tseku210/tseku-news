@@ -110,11 +110,11 @@ describe("the daily run", () => {
   it("says which other sources ran a story, only where the checker agreed", async () => {
     const w = world();
     await runDaily(w.env, DATE, NOW);
-    const html = await w.page("/");
-    expect(html).toContain("Also covered by OpenAI News");
-    expect(html).toContain("Also covered by Hacker News");
-    expect(html).toContain("Also covered by TechCrunch Startups");
-    expect(html).not.toContain("Also covered by GitHub Blog");
+    const kicks = (await w.page("/")).match(/<div class="kick"[^>]*>.*?<\/div>/g)!.join("\n");
+    expect(kicks).toMatch(/title="Also covered by[^"]*OpenAI News/);
+    expect(kicks).toMatch(/title="Also covered by[^"]*Hacker News/);
+    expect(kicks).toMatch(/title="Also covered by[^"]*TechCrunch Startups/);
+    expect(kicks).not.toMatch(/Also covered by[^"]*GitHub Blog/);
   });
 
   it("stands by the checker's answers when run again while the checker is down", async () => {
